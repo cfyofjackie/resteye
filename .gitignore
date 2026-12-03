@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+.DS_Store
+/Rest Eye.app/
+/Releases/
+/TestBuilds/
+/video/
+/References/
+/Website/downloads/*.zip

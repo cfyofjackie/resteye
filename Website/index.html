@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f6f0">
+  <meta name="description" content="Rest Eye 是一款住在 Mac 刘海里的护眼休息提醒。把鼠标移到刘海上，和小猫一起看看远处、闭眼小憩。">
+  <meta property="og:title" content="Rest Eye · 给眼睛放个小假">
+  <meta property="og:description" content="住在 Mac 刘海里的休息提醒。">
+  <meta property="og:type" content="website">
+  <title>Rest Eye · 给眼睛放个小假</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./mascot.js" defer></script>
+  <script src="./site.js" defer></script>
+</head>
+<body class="page-home">
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-blob blob-sun"></div>
+    <div class="ambient-blob blob-sky"></div>
+    <div class="ambient-blob blob-sage"></div>
+    <div class="ambient-grid"></div>
+    <div class="ambient-grid-glow"></div>
+    <div class="ambient-cursor-halo"></div>
+    <div class="ambient-grain"></div>
+  </div>
+
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <a class="wordmark" href="./index.html">
+      <span class="wordmark-dot" aria-hidden="true"></span>
+      <span>Rest Eye</span>
+    </a>
+
+    <div class="demo" hidden>
+      <div class="notch" id="notch">
+        <button class="notch-trigger" type="button" aria-label="展开刘海" aria-expanded="false" aria-controls="notch-panel"></button>
+        <div class="notch-panel" id="notch-panel" data-phase="idle" inert>
+          <div class="mascot-stage" aria-hidden="true">
+            <div class="mascot-window"><span></span></div>
+            <span class="mascot-arrow">↗</span>
+            <canvas width="168" height="140"></canvas>
+          </div>
+          <div class="notch-companion">
+            <p>给眼睛放个小假</p>
+            <div class="rest-choices">
+              <button class="notch-action" type="button" data-rest="distance">看窗外</button>
+              <button class="notch-action" type="button" data-rest="closed">闭眼小憩</button>
+              <button class="notch-action" type="button" data-rest="blinking">眨眨眼</button>
+            </div>
+            <div class="rest-choices">
+              <button class="notch-action" type="button" data-rest="combined">组合休息</button>
+              <button class="notch-action" type="button" data-rest="away">离屏 5 分钟</button>
+            </div>
+          </div>
+          <div class="notch-session" hidden>
+            <p class="notch-message"></p>
+            <p class="countdown" aria-hidden="true"></p>
+            <button class="notch-action session-action" type="button">稍后提醒</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="notch-guide" aria-hidden="true">
+        <svg class="guide-arrow" viewBox="0 0 180 116" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path class="guide-stem" d="M 134 94 C 108 100, 74 92, 66 72 C 58 54, 78 42, 90 52 C 101 62, 86 80, 66 72 C 44 64, 28 43, 18 14" />
+          <path class="guide-head" d="M 9 25 C 13 20, 16 16, 18 12 C 21 17, 25 21, 30 23" />
+        </svg>
+        <p class="guide-label">
+          <span class="mouse-hint">滑上去试试看</span>
+          <span class="touch-hint">点一下刘海试试</span>
+        </p>
+      </div>
+
+      <p class="visually-hidden" aria-live="polite" id="rest-status"></p>
+    </div>
+
+    <a class="download-pill" href="./download.html">
+      <span>下载 Mac 版</span>
+      <span class="pill-arrow" aria-hidden="true">↗</span>
+    </a>
+  </header>
+
+  <main id="main" class="home-stage" tabindex="-1">
+    <section class="hero" aria-labelledby="title">
+      <h1 id="title">给眼睛放个小假。</h1>
+      <p class="hero-subtitle">住在 Mac 刘海里的休息提醒。</p>
+    </section>
+  </main>
+
+  <footer class="home-footer">
+    <span>macOS 13+</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>望远 / 闭眼 / 眨眼</span>
+    <span class="footer-sep" aria-hidden="true">·</span>
+    <span>不使用摄像头</span>
+  </footer>
+</body>
+</html>
