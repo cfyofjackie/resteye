@@ -24,4 +24,4 @@
 
 ## 网站
 
-`Website/` 是静态网站，从 [首页](Website/index.html) 开始预览。部署时使用 `Website` 作为输出目录。安装 ZIP 通过 GitHub Release 分发，正式上线时将 [下载页](Website/download.html) 的按钮指向新仓库对应的 Release 附件直链。
+官网筹备中。可以在浏览器里打开本地的 `Website/index.html`，预览产品介绍并体验刘海互动。
