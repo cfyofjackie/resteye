@@ -24,6 +24,8 @@
 
 在装有 Swift 工具链的 Mac 上运行 `swift build -c release`。应用包使用 [Info.plist](Support/RestEye-Info.plist)，现有的时序、角色动作和屏幕状态检查位于 [Tests](Tests/)。
 
+开发协作、分支选择及新会话交接见 [开发交接](docs/HANDOFF.md)。
+
 ## 网站
 
 官网筹备中。可以在浏览器里打开本地的 `Website/index.html`，预览产品介绍并体验刘海互动。
