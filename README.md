@@ -6,11 +6,13 @@
 
 支持 macOS 13 及以上，适用于 Apple 芯片和 Intel Mac。
 
-1. 在项目的 Releases 页面下载 macOS ZIP，解压后打开 `Rest Eye.app`。
-2. 点击菜单栏里的角色图标，可以开始休息、暂停提醒或打开设置。
+1. [下载 macOS DMG](https://github.com/cfyofjackie/resteye/releases/download/v0.1.0/RestEye-0.1.0-macOS.dmg)，打开后将 Rest Eye 拖到「Applications（应用程序）」。
+2. 从「应用程序」打开 Rest Eye，点菜单栏里的角色图标，即可开始休息、暂停提醒或打开设置。
 3. 在设置里选择提醒间隔、休息方式和展示位置。没有刘海也可以用菜单栏。
 
-首版安装包未经过 Apple 公证，首次打开可能出现系统提示。
+首版未经 Apple 公证。若首次打开被拦截，确认下载自本项目后，可在「系统设置」→「隐私与安全性」点按「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)
+
+需要 ZIP 格式或想查看版本说明，可以前往 [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest)。
 
 ## 功能
 
