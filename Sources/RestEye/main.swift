@@ -248,32 +248,114 @@ struct CatView: View, Animatable {
 
 struct MenuView: View {
     @ObservedObject var model: ReminderModel
-    var preview: () -> Void
-    var previewAnimation: () -> Void
-    var previewNotch: () -> Void
     var openSettings: () -> Void
-    var startCombined: () -> Void
-    var startLongBreak: () -> Void
+
+    private var statusDotColor: Color {
+        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
+            return .orange
+        }
+        return .green
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0).frame(width: 54, height: 48)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
+                    .frame(width: 44, height: 38)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("休息一下").font(.headline)
-                    Text(model.statusText).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    Text("休息一下")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(statusDotColor)
+                            .frame(width: 6.5, height: 6.5)
+                        Text(model.statusText)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(2)
+                    }
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+
             Divider()
-            Button(model.paused ? "继续提醒" : "暂停提醒") { model.togglePause() }
-            Button(model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒") { model.toggleFullscreenPause() }
-                .disabled(!model.fullscreenPolicy.isFullscreen || !model.fullScreenRemindersEnabled)
-            Button("现在休息一下") { preview() }
-            Button("组合休息 · 30 秒", action: startCombined)
-            Button("离屏休息 · \(model.longBreakMinutes) 分钟", action: startLongBreak)
-            Button("打开设置…") { openSettings() }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+
+            MenuRowButton(
+                title: model.paused ? "继续提醒" : "暂停提醒",
+                systemImage: model.paused ? "play.circle" : "pause.circle"
+            ) {
+                model.togglePause()
+            }
+
+            if model.fullscreenPolicy.isFullscreen && model.fullScreenRemindersEnabled {
+                MenuRowButton(
+                    title: model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒",
+                    systemImage: model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled"
+                ) {
+                    model.toggleFullscreenPause()
+                }
+            }
+
             Divider()
-            Button("退出") { NSApplication.shared.terminate(nil) }
-        }.padding(18).frame(width: 260)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+
+            MenuRowButton(title: "打开设置…", systemImage: "gearshape") {
+                openSettings()
+            }
+
+            MenuRowButton(title: "退出", systemImage: "power") {
+                NSApplication.shared.terminate(nil)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .frame(width: 236)
+    }
+}
+
+private struct MenuRowButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .frame(width: 16)
+                    .foregroundStyle(hovering ? .primary : .secondary)
+                Text(title)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(MenuRowButtonStyle(hovering: hovering))
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct MenuRowButtonStyle: ButtonStyle {
+    let hovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(configuration.isPressed ? Color.primary.opacity(0.14) : (hovering ? Color.primary.opacity(0.08) : .clear))
+            )
     }
 }
 
@@ -339,7 +421,9 @@ struct ReminderView: View {
         }
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: MenuView(model: model, preview: { [weak self] in self?.popover.performClose(nil); self?.showReminder() }, previewAnimation: { [weak self] in self?.animateCat(preview: true) }, previewNotch: { [weak self] in self?.showNotchPeek() }, openSettings: { [weak self] in self?.openSettings() }, startCombined: { [weak self] in self?.popover.performClose(nil); self?.showRestActivity(.combined) }, startLongBreak: { [weak self] in self?.popover.performClose(nil); self?.showRestActivity(.longBreak) }))
+        let menuController = NSHostingController(rootView: MenuView(model: model, openSettings: { [weak self] in self?.openSettings() }))
+        menuController.sizingOptions = .preferredContentSize
+        popover.contentViewController = menuController
         model.onDue = { [weak self] in
             guard !CommandLine.arguments.contains("--isolated-test") else { return }
             guard let self, !self.notchExperiment.isRestRunning else { return }
@@ -588,7 +672,7 @@ struct ReminderView: View {
     func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
-            let window = RestSettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 570), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            let window = RestSettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 615), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             window.title = Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? "休息一下 · 测试版设置" : "休息一下 · 设置"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: RestSettingsView(model: model, previewRest: { [weak self] in self?.showReminder() }, previewCat: { [weak self] in self?.animateCat(preview: true) }, previewNotch: { [weak self] in self?.showNotchPeek() }, previewSound: { [weak self] in self?.playRestEndSound() }, previewClosedEyes: { [weak self] in self?.showClosedEyes() }, previewCombined: { [weak self] in self?.showRestActivity(.combined) }, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in guard let self = self else { return }; _ = self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen) }))
