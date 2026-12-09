@@ -124,7 +124,7 @@ struct EyeRestContent: View {
                         .font(.system(size: 88, weight: .medium, design: .rounded))
                         .monospacedDigit().frame(width: 82, height: 106).offset(x: -30)
                         .accessibilityLabel("准备倒计时，\(playback.session.remaining)")
-                    Button("稍后提醒") { playback.session.cancel(); playback.onLater?() }
+                    Button("稍后提醒") { playback.onLater?() }
                 }
                 .frame(height: 164)
                 .transition(.opacity)
@@ -145,24 +145,24 @@ struct EyeRestContent: View {
                      ? "\(playback.session.remaining) 秒 · 接着闭眼 10 秒"
                      : "\(playback.session.remaining) 秒 · 不用盯着这里")
                     .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
-                Button("结束计时") { playback.session.cancel(); playback.onClose?() }
+                Button("结束计时") { playback.onClose?() }
             case .closedEyes:
                 Text(playback.session.activity == .combined ? "2/2 · 现在轻轻闭眼" : "轻轻闭眼，小憩一会儿").font(.system(size: 14, weight: .medium))
                 Text("\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                Button("结束这次计时") { playback.onClose?() }
             case .awayFromScreen:
                 Text("离开屏幕，走动一下").font(.system(size: 14, weight: .medium))
                 Text(String(format: "%02d:%02d · 不用在这里等", playback.session.remaining / 60, playback.session.remaining % 60))
                     .font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                Button("结束这次计时") { playback.onClose?() }
             case .preparing:
                 EmptyView()
             case .blinking:
                 Text("自然眨眨眼，放松一下").font(.system(size: 14, weight: .medium))
                 Text("轻轻闭合、睁开，不用用力")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                Button("结束示范") { playback.session.cancel(); playback.onClose?() }
+                Button("结束示范") { playback.onClose?() }
             case .finished:
                 Text(playback.finishedPrompt.title).font(.system(size: 14, weight: .medium))
                 Text(playback.finishedPrompt.subtitle)
@@ -250,7 +250,7 @@ struct NotchExperimentView: View {
 }
 
 @MainActor final class NotchExperiment {
-    var isRestRunning: Bool { playback?.session.running == true }
+    var isRestRunning: Bool { !requestedClose && !closing && playback?.session.running == true }
     private(set) var panel: NSPanel?
     private var task: Task<Void, Never>?
     private var hoverTimer: Timer?
@@ -518,7 +518,7 @@ struct NotchExperimentView: View {
             do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
             withAnimation(.easeOut(duration: reduced ? 0.12 : 0.20)) { playback.contentVisible = true }
             while !self.requestedClose && (Date() < self.holdUntil || (self.hoverGate.active && !playback.blinkPrompt) || playback.session.running || self.contextMenuOpen) {
-                guard self.canPresent() else { playback.session.cancel(); break }
+                guard self.canPresent() else { break }
                 if !playback.session.running, playback.configuredDuration != self.restDuration() {
                     playback.configuredDuration = self.restDuration()
                 }
@@ -526,6 +526,7 @@ struct NotchExperimentView: View {
                 let oldPhase = next.phase
                 let oldRemaining = next.remaining
                 let completedRest = next.tick()
+                guard !self.requestedClose else { break }
                 if next.phase != oldPhase || next.remaining != oldRemaining { playback.session = next }
                 if oldPhase != next.phase, next.phase == .finished {
                     playback.finishedPrompt = self.copyDeck.nextFinished()
