@@ -8,12 +8,12 @@ struct CatOutline: Shape {
         var p = Path()
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
         p.move(to: pt(0.50, 0.95))
-        p.addCurve(to: pt(0.06, 0.66), control1: pt(0.23, 0.95), control2: pt(0.02, 0.91))
-        p.addCurve(to: pt(0.26, 0.08), control1: pt(0.04, 0.49), control2: pt(0.16, 0.07))
-        p.addCurve(to: pt(0.50, 0.20), control1: pt(0.37, 0.02), control2: pt(0.40, 0.20))
-        p.addCurve(to: pt(0.74, 0.08), control1: pt(0.60, 0.20), control2: pt(0.63, 0.02))
-        p.addCurve(to: pt(0.94, 0.66), control1: pt(0.84, 0.07), control2: pt(0.96, 0.49))
-        p.addCurve(to: pt(0.50, 0.95), control1: pt(0.98, 0.91), control2: pt(0.77, 0.95))
+        p.addCurve(to: pt(0.045, 0.67), control1: pt(0.20, 0.95), control2: pt(0.045, 0.88))
+        p.addCurve(to: pt(0.25, 0.07), control1: pt(0.045, 0.48), control2: pt(0.14, 0.07))
+        p.addCurve(to: pt(0.50, 0.20), control1: pt(0.35, 0.07), control2: pt(0.41, 0.20))
+        p.addCurve(to: pt(0.75, 0.07), control1: pt(0.59, 0.20), control2: pt(0.65, 0.07))
+        p.addCurve(to: pt(0.955, 0.67), control1: pt(0.86, 0.07), control2: pt(0.955, 0.48))
+        p.addCurve(to: pt(0.50, 0.95), control1: pt(0.955, 0.88), control2: pt(0.80, 0.95))
         p.closeSubpath()
         return p
     }

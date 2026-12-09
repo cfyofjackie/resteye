@@ -96,10 +96,11 @@ struct MascotStage: View {
                          smile: pose.smile, forceDarkSurface: true,
                          pointerOffset: gaze)
                 // Keep the drawing's GeometryReader and every facial layer at a
-                // constant size. Move/scale the composed actor, never its bounds.
-                .frame(width: 84, height: 70)
+                // high-resolution constant canvas (144x120) so 108pt and scaled
+                // mascots never upscale a smaller offscreen bitmap.
+                .frame(width: 144, height: 120)
                 .compositingGroup()
-                .scaleEffect(x: layout.size / 84 * pose.scaleX * visualScale, y: layout.size / 84 * pose.scaleY * visualScale)
+                .scaleEffect(x: layout.size / 144 * pose.scaleX * visualScale, y: layout.size / 144 * pose.scaleY * visualScale)
                 .rotationEffect(.degrees(pose.tilt))
                 .position(x: width / 2 + layout.x, y: layout.y + pose.lift * layout.size / 78)
                 .animation(reduced ? nil : .easeInOut(duration: 0.34), value: layout)
