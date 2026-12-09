@@ -25,15 +25,24 @@
 ### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`
-- **代码提交**：`9785b5e`（`Refine menu bar popover and two-tab settings UI`），**仅本地提交，未推送远程、未合并到 `main`**。
+- **代码提交**（**均仅本地提交，未推送远程、未合并到 `main`**）：
+  - `9785b5e`：`Refine menu bar popover and two-tab settings UI`（初版极简菜单栏与双标签页设置页）
+  - `ba09833`：`Polish settings UI with vertical magnetic wheel, monochrome and Liquid Glass themes`（最终验收版 UI 迭代）
 - **改动范围**：
-  - [main.swift](../Sources/RestEye/main.swift)：`MenuView` 改为极简菜单栏弹窗（宽度 `236pt`，满宽原生悬停行 + SF Symbol 图标，不展示快捷键角标；移除「现在休息一下」「组合休息」「离屏休息」主动入口；「本次全屏暂停提醒」仅在当前全屏且开启全屏提醒时显示，并通过 `sizingOptions = .preferredContentSize` 自动适应高度）；设置窗口高度调整为 `540 × 615`。
-  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：采用方案 A 双标签页（「提醒与休息」/「外观与场景」）；使用 `SettingRow` 将控件说明内嵌为副标题，消除 `Form(.grouped)` 内部割裂分隔线；统一收拢预览入口到「试一下」；底部增加细分隔线状态栏。
-  - 未改动核心计时、提醒规则、屏幕状态监听逻辑，未覆盖或重启正式版 `Rest Eye.app`。
+  - [main.swift](../Sources/RestEye/main.swift)：
+    - 极简菜单栏弹窗：`暂停提醒`（+ 全屏时动态显示的 `本次全屏暂停提醒`）与 `打开设置…` 归为一组，分隔线下方单独放 `退出` 防误触；支持纯黑白与 macOS 26 原生 Liquid Glass 两种表面，修复未悬停行的玻璃残影。
+    - 按用户要求移除「休息结束时轻声提示」功能（`endSoundEnabled`、`restEndSound`）与对应 UI。
+    - `ReminderModel` 持久化放宽 `interval` 校验到 `10～60` 分钟每 `5` 分钟一档；设置窗口启用透明标题栏 + `fullSizeContentView`（`548 × 615`）。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：
+    - 弃用基于 `NSTableView` 的 `Form(.grouped)`，改用轻量纯 SwiftUI 分组卡片与独立倒计时头，消除顶部双标签切换滞后感。
+    - 保留「纯黑白」与 Apple 原生「液态玻璃」（`#available(macOS 26.0, *)` `NSGlassEffectView` / `.glassEffect` / `.buttonStyle(.glass)`，旧系统优雅回退）双外观切换，并修复液态玻璃顶部标签选中态遮字问题。
+    - 保留「磁吸滚轮」与「原生下拉」（AppKit `NSMenu`，去蓝箭头）双交互切换：入口胶囊固定 `100pt` 宽度并改用迷你滚轮刻度线指示符；磁吸滚轮采用收窄的竖向弹出滚筒（`112–116pt`、无底部文字栏），支持双指上下滑/拖动/点选及 MacBook Force Touch 触控板原生 `.alignment` 震动反馈；「提醒间隔」主刻度标 `10/20/30/45/60`，中间 `15/25/35/40/50/55` 隐藏短刻度可磁吸卡位。
+    - 「离屏长休息」拆为上下两行对齐；「角色样式」固定行高防止切换角色时上下跳动；保留「菜单栏小猫动作」，移除「试一下」测试卡片。
+  - 未改动核心计时引擎、提醒规则与屏幕监听逻辑，未覆盖或重启正式版 `Rest Eye.app`。
 - **验证结果**：
   - **编译与自动检查**：`swift build`（Debug）、`swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks` 全部 `PASS`。
-  - **独立启动冒烟**：已运行 `.build/debug/RestEye --isolated-test --settings --preview-menu` 验证设置窗与菜单栏弹窗正常弹出（输出 `RestEye settings: shown`，无 `stderr` 报错，不影响正式版 `Rest Eye.app`）。
-  - **用户体验验收**：待用户实机体验确认。
+  - **实际安装启动**：已打包并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`，`.gitignore` 已忽略），冒烟启动无 `stderr` 报错，且经用户双击实机运行验证。
+  - **用户体验验收**：用户已完成本阶段实机验收并认可当前 UI 效果。
 - **待验收项与下一步**：
-  1. 在隔离模式下实机查看菜单栏弹窗与设置页双标签页的视觉层级、间距、深浅色表现与全屏暂停动态显隐。
-  2. 如有间距、高度或文案微调，继续在 `cfyofjackie/settings-ui` 迭代；验收通过后再按授权合并到 `main` 并决定是否推送/发版。
+  1. 当前分支已本地提交，暂不合并到 `main`、暂不推送远程。
+  2. 待后续功能梳理（如「离屏长休息」「记得眨眨眼」去留、滚轮参考图视觉精修，以及是否将顶部临时外观/交互切换开关整理进正式设置项）完成后，再继续迭代或按授权合并发布。
