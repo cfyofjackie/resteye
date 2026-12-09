@@ -57,6 +57,8 @@ struct NotchMetrics {
         return metrics.height + 164
     }
 
+    weak var gazeWindow: NSWindow?
+    var pointerSample: ((CGFloat) -> NotchGazeMotion.PointerSample?)?
     var durationProvider: () -> Int = { 20 }
     var longBreakDurationProvider: () -> Int = { 300 }
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
@@ -390,12 +392,8 @@ struct NotchExperimentView: View {
         let point = NSEvent.mouseLocation
         var region = trigger
         if let panel = panel, panel.isVisible, !closing, let metrics = activeMetrics, let playback = playback {
-            let height = playback.expandedHeight(for: metrics)
-            region = CGRect(x: panel.frame.midX - metrics.openWidth / 2,
-                            y: panel.frame.maxY - height, width: metrics.openWidth, height: height)
-            let local = CGPoint(x: point.x - region.minX, y: region.maxY - point.y)
-            let surface = NotchSurface(topRadius: 14, bottomRadius: 22, floating: menuBar)
-            panel.ignoresMouseEvents = !surface.path(in: CGRect(origin: .zero, size: region.size)).contains(local)
+            region = expandedRegion(in: panel, metrics: metrics, playback: playback)
+            panel.ignoresMouseEvents = !containsPointer(point, in: region, floating: menuBar)
         } else { panel?.ignoresMouseEvents = true }
         let inside = point.x >= region.minX - 4 && point.x <= region.maxX + 4 && point.y >= region.minY - 4 && point.y <= region.maxY
         let overTrigger = point.x >= trigger.minX && point.x <= trigger.maxX && point.y >= trigger.minY && point.y <= trigger.maxY
@@ -406,6 +404,33 @@ struct NotchExperimentView: View {
         }
         hoverGate.update(inside: enabled && (menuBar || hasNotch) && (inside || overTrigger), now: Date.timeIntervalSinceReferenceDate)
         if hoverGate.active && (panel == nil || panel?.isVisible == false) { show(shaded: shaded, preferredScreen: screen, fromHover: true) }
+    }
+
+    private func expandedRegion(in panel: NSPanel, metrics: NotchMetrics, playback: NotchPlayback) -> CGRect {
+        let height = playback.expandedHeight(for: metrics)
+        return CGRect(x: panel.frame.midX - metrics.openWidth / 2, y: panel.frame.maxY - height,
+                      width: metrics.openWidth, height: height)
+    }
+
+    private func containsPointer(_ point: CGPoint, in region: CGRect, floating: Bool) -> Bool {
+        let local = CGPoint(x: point.x - region.minX, y: region.maxY - point.y)
+        let surface = NotchSurface(topRadius: 14, bottomRadius: 22, floating: floating)
+        return surface.path(in: CGRect(origin: .zero, size: region.size)).contains(local)
+    }
+
+    private func pointerSample(eyeCenterY: CGFloat) -> NotchGazeMotion.PointerSample? {
+        guard !closing, !contextMenuOpen, let panel, panel.isVisible, let playback,
+              playback.expanded, playback.contentVisible, let metrics = activeMetrics else { return nil }
+        let region = expandedRegion(in: panel, metrics: metrics, playback: playback)
+        let point = NSEvent.mouseLocation
+        let top = region.maxY - metrics.height
+        guard point.y <= top, containsPointer(point, in: region, floating: false) else { return nil }
+        let dx = point.x - region.midX
+        // The drawing uses downward-positive coordinates and starts 8pt below the notch.
+        let dy = top - 8 - eyeCenterY - point.y
+        let travel = max(100, hypot(dx, dy))
+        let offset = CGSize(width: dx / travel * 0.036, height: dy / travel * 0.042)
+        return NotchGazeMotion.PointerSample(location: point, offset: offset)
     }
 
     func showBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
@@ -448,6 +473,8 @@ struct NotchExperimentView: View {
         let playback = NotchPlayback()
         playback.menuBar = placementProvider() == .menuBar
         playback.showNotchShortcuts = showNotchShortcuts
+        playback.gazeWindow = panel
+        playback.pointerSample = { [weak self] eyeCenterY in self?.pointerSample(eyeCenterY: eyeCenterY) }
         playback.durationProvider = restDuration
         playback.longBreakDurationProvider = longBreakDuration
         playback.activityProvider = restActivity

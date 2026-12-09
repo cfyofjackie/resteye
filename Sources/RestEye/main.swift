@@ -46,6 +46,7 @@ struct CatView: View, Animatable {
     var eyeOpen: CGFloat = 0
     var gaze: CGFloat = 0
     var smile: CGFloat = 1
+    var pointerOffset: CGSize?
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { .init(eyeOpen, .init(gaze, smile)) }
         set { eyeOpen = newValue.first; gaze = newValue.second.first; smile = newValue.second.second }
@@ -64,9 +65,8 @@ struct CatView: View, Animatable {
                 ForEach([0.375, 0.645], id: \.self) { x in
                     ZStack {
                         Ellipse().fill(.white)
-                        Ellipse().fill(Color(white: 0.1))
-                            .frame(width: geo.size.width * 0.075, height: geo.size.height * 0.13)
-                            .offset(x: gaze * geo.size.width)
+                        MascotPupil(color: Color(white: 0.1), mascotSize: geo.size,
+                                    gaze: gaze, pointerOffset: pointerOffset)
                     }
                     .frame(width: geo.size.width * 0.17, height: geo.size.height * 0.24)
                     .clipShape(CatEyeOpening(openness: eyeOpen, smile: smile))

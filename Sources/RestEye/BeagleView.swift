@@ -55,6 +55,7 @@ struct BeagleView: View, Animatable {
     var eyeOpen: CGFloat = 1
     var gaze: CGFloat = 0
     var smile: CGFloat = 1
+    var pointerOffset: CGSize?
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { .init(eyeOpen, .init(gaze, smile)) }
         set { eyeOpen = newValue.first; gaze = newValue.second.first; smile = newValue.second.second }
@@ -80,7 +81,7 @@ struct BeagleView: View, Animatable {
                 ForEach([0.375, 0.645], id: \.self) { x in
                     ZStack {
                         Ellipse().fill(.white)
-                        Ellipse().fill(ink).frame(width: w * 0.075, height: h * 0.13).offset(x: gaze * w)
+                        MascotPupil(color: ink, mascotSize: geo.size, gaze: gaze, pointerOffset: pointerOffset)
                     }
                     .frame(width: w * 0.17, height: h * 0.24)
                     .clipShape(CatEyeOpening(openness: eyeOpen, smile: smile))

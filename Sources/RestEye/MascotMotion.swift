@@ -2,7 +2,7 @@ import SwiftUI
 
 // Intent and timing are shared. A character renderer maps this pose to its own art.
 enum MascotCue: String, CaseIterable {
-    case greeting, preparing, lookingAway, blinking, closedEyes, stretching, finished, sleeping
+    case greeting, notchGreeting, preparing, lookingAway, blinking, closedEyes, stretching, finished, sleeping
 }
 
 struct MascotPose: Equatable {
@@ -47,6 +47,7 @@ enum MascotMotionTemplate {
     static func restingPose(for cue: MascotCue) -> MascotPose {
         switch cue {
         case .lookingAway: return MascotPose(eyeOpen: 1, gaze: -0.025, smile: 0.6)
+        case .notchGreeting: return MascotPose(eyeOpen: 1, smile: 1)
         case .preparing, .finished: return MascotPose(eyeOpen: 1, smile: 0.8)
         case .closedEyes: return MascotPose(smile: 0.2)
         case .greeting, .blinking, .stretching, .sleeping: return MascotPose(smile: 0.7)
@@ -55,6 +56,13 @@ enum MascotMotionTemplate {
 
     static func frames(for cue: MascotCue) -> [MascotKeyframe] {
         switch cue {
+        case .notchGreeting:
+            return [
+                .init(change: .init(eyeOpen: 1, gaze: 0, smile: 1, tilt: 0, lift: 0, scaleX: 1, scaleY: 1), duration: 0.42, hold: 0.16),
+                .init(change: .init(gaze: 0.025, tilt: 3), duration: 0.30, hold: 0.36),
+                .init(change: .init(gaze: -0.025, tilt: -3), duration: 0.35, hold: 0.38),
+                .init(change: .init(gaze: 0, tilt: 0), duration: 0.32, hold: 0.26)
+            ]
         case .greeting:
             return [
                 .init(change: .init(smile: 1, tilt: 0, lift: 0, scaleX: 1, scaleY: 1), duration: 0.4, hold: 0.25),

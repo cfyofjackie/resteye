@@ -46,6 +46,7 @@ struct DogView: View, Animatable {
     var eyeOpen: CGFloat = 1
     var gaze: CGFloat = 0
     var smile: CGFloat = 1
+    var pointerOffset: CGSize?
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { .init(eyeOpen, .init(gaze, smile)) }
         set { eyeOpen = newValue.first; gaze = newValue.second.first; smile = newValue.second.second }
@@ -66,9 +67,8 @@ struct DogView: View, Animatable {
                     ForEach([0.375, 0.645], id: \.self) { x in
                         ZStack {
                             Ellipse().fill(.white)
-                            Ellipse().fill(Color(white: 0.1))
-                                .frame(width: w * 0.075, height: h * 0.13)
-                                .offset(x: gaze * w)
+                            MascotPupil(color: Color(white: 0.1), mascotSize: geo.size,
+                                        gaze: gaze, pointerOffset: pointerOffset)
                         }
                         .frame(width: w * 0.17, height: h * 0.24)
                         .clipShape(CatEyeOpening(openness: eyeOpen, smile: smile))
@@ -79,7 +79,8 @@ struct DogView: View, Animatable {
                     ForEach([0.36, 0.64], id: \.self) { x in
                         Capsule().fill(color)
                             .frame(width: w * 0.085, height: max(w * 0.025, h * 0.12 * max(0, min(1, eyeOpen))))
-                            .position(x: w * (x + gaze), y: h * 0.54)
+                            .position(x: w * (x + gaze + (pointerOffset?.width ?? 0)),
+                                      y: h * (0.54 + (pointerOffset?.height ?? 0)))
                     }
                 }
                 Ellipse().fill(color).frame(width: w * 0.12, height: h * 0.10).position(x: w * 0.50, y: h * 0.69)
@@ -96,14 +97,15 @@ struct ChosenMascot: View {
     var gaze: CGFloat = 0
     var smile: CGFloat = 1
     var forceDarkSurface = false
+    var pointerOffset: CGSize?
     @Environment(\.colorScheme) private var colorScheme
     private var dogColor: Color {
         if ink == .color { return Color(red: 0.12, green: 0.11, blue: 0.09) }
         return forceDarkSurface || colorScheme == .dark ? .white : .black
     }
     var body: some View {
-        if kind == .cat { CatView(shaded: shaded, eyeOpen: eyeOpen, gaze: gaze, smile: smile) }
-        else if kind == .beagleConcept { BeagleView(eyeOpen: eyeOpen, gaze: gaze, smile: smile) }
-        else { DogView(kind: kind, color: dogColor, yellowFill: ink == .color, eyeOpen: eyeOpen, gaze: gaze, smile: smile) }
+        if kind == .cat { CatView(shaded: shaded, eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
+        else if kind == .beagleConcept { BeagleView(eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
+        else { DogView(kind: kind, color: dogColor, yellowFill: ink == .color, eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
     }
 }

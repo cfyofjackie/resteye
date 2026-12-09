@@ -25,6 +25,7 @@ struct MascotStage: View {
     var mascot: MascotKind = .cat
     var dogInk: DogInk = .monochrome
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var pointerGaze: CGSize?
 
     private var visualScale: CGFloat {
         switch mascot {
@@ -37,7 +38,7 @@ struct MascotStage: View {
     private var cue: MascotCue {
         if playback.sleeping { return .sleeping }
         if playback.blinkPrompt { return .blinking }
-        if !playback.restMode { return .greeting }
+        if !playback.restMode { return playback.menuBar ? .greeting : .notchGreeting }
         switch playback.session.phase {
         case .invitation, .preparing: return .preparing
         case .lookingAway: return .lookingAway
@@ -70,13 +71,14 @@ struct MascotStage: View {
         case .blinking: return "\(mascot.title)示范轻柔眨眼"
         case .lookingAway: return "\(mascot.title)望向远处"
         case .finished: return "\(mascot.title)睁眼，轻轻点头"
-        case .greeting, .preparing: return "\(mascot.title)陪你休息"
+        case .greeting, .notchGreeting, .preparing: return "\(mascot.title)陪你休息"
         }
     }
 
     var body: some View {
         let layout = layout
         let pose = motion.pose
+        let gaze = cue == .notchGreeting ? pointerGaze : nil
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.66, green: 0.82, blue: 0.87))
                 .frame(width: 116, height: 66)
@@ -97,7 +99,10 @@ struct MascotStage: View {
                 .opacity(layout.arrow ? 1 : 0)
                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: layout.arrow)
 
-            ChosenMascot(kind: mascot, ink: dogInk, shaded: shaded, eyeOpen: pose.eyeOpen, gaze: pose.gaze, smile: pose.smile, forceDarkSurface: true)
+            ChosenMascot(kind: mascot, ink: dogInk, shaded: shaded,
+                         eyeOpen: gaze == nil ? pose.eyeOpen : 1, gaze: gaze == nil ? pose.gaze : 0,
+                         smile: pose.smile, forceDarkSurface: true,
+                         pointerOffset: gaze)
                 // Keep the drawing's GeometryReader and every facial layer at a
                 // constant size. Move/scale the composed actor, never its bounds.
                 .frame(width: 84, height: 70)
@@ -117,7 +122,24 @@ struct MascotStage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
         .task(id: MascotMotionRequest(cue: cue, reduced: reduced)) {
-            await motion.play(cue, reduced: reduced)
+            let currentCue = cue
+            pointerGaze = nil
+            await motion.play(currentCue, reduced: reduced)
+            guard currentCue == .notchGreeting, let sample = playback.pointerSample else { return }
+            guard !Task.isCancelled else { return }
+            // The greeting ends centered and awake so tracking can take over immediately.
+            pointerGaze = .zero
+            var follow = NotchGazeMotion()
+            let clock = NotchGazeFrameClock(window: playback.gazeWindow)
+            defer { clock.stop() }
+            for await frame in clock.frames {
+                guard !Task.isCancelled, cue == .notchGreeting else { break }
+                let companion = self.layout
+                // The eyes are drawn 5% below the center of the 84×70 mascot canvas.
+                let pointer = sample(companion.y + companion.size / 24 * visualScale)
+                follow.update(pointer: pointer, at: frame)
+                if pointerGaze != follow.pupils { pointerGaze = follow.pupils }
+            }
         }
     }
 
