@@ -1,6 +1,44 @@
 import AppKit
 import SwiftUI
 
+enum SettingsSurfaceTheme: String, CaseIterable, Identifiable {
+    case monochrome, liquidGlass
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .monochrome: return "纯黑白"
+        case .liquidGlass: return "液态玻璃"
+        }
+    }
+}
+
+enum PickerInteractionStyle: String, CaseIterable, Identifiable {
+    case magneticWheel, nativeMenu
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .magneticWheel: return "磁吸滚轮"
+        case .nativeMenu: return "原生下拉"
+        }
+    }
+}
+
+@MainActor final class SettingsUIThemeStore: ObservableObject {
+    @Published var theme: SettingsSurfaceTheme {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "settingsSurfaceTheme") }
+    }
+    @Published var pickerStyle: PickerInteractionStyle {
+        didSet { UserDefaults.standard.set(pickerStyle.rawValue, forKey: "settingsPickerInteractionStyle") }
+    }
+
+    init() {
+        let savedTheme = UserDefaults.standard.string(forKey: "settingsSurfaceTheme") ?? ""
+        theme = SettingsSurfaceTheme(rawValue: savedTheme) ?? .monochrome
+        let savedPicker = UserDefaults.standard.string(forKey: "settingsPickerInteractionStyle") ?? ""
+        pickerStyle = PickerInteractionStyle(rawValue: savedPicker) ?? .magneticWheel
+    }
+}
+
 private enum SettingsTab: String, CaseIterable, Identifiable {
     case reminders, appearance
     var id: String { rawValue }
@@ -10,38 +48,26 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: return "外观与场景"
         }
     }
+    var systemImage: String {
+        switch self {
+        case .reminders: return "clock"
+        case .appearance: return "sparkles"
+        }
+    }
 }
 
 struct RestSettingsView: View {
     @ObservedObject var model: ReminderModel
-    var previewRest: () -> Void
-    var previewCat: () -> Void
-    var previewNotch: () -> Void
-    var previewSound: () -> Void
-    var previewClosedEyes: () -> Void
-    var previewCombined: () -> Void
+    @ObservedObject var themeStore: SettingsUIThemeStore
     var previewLongBreak: () -> Void
     var previewBlink: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: SettingsTab = .reminders
 
-    private var isIsolatedTest: Bool {
-        CommandLine.arguments.contains("--isolated-test")
-    }
-
-    private var statusLine: String {
-        if isIsolatedTest { return "角色测试版 · 不自动提醒" }
-        if Bundle.main.bundleIdentifier == "local.rest-eye.beta" { return "测试版 · \(model.statusText)" }
-        return model.statusText
-    }
-
-    private var statusDotColor: Color {
-        if isIsolatedTest { return .secondary }
-        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
-            return .orange
-        }
-        return .green
-    }
+    private var isGlass: Bool { themeStore.theme == .liquidGlass }
+    private var isWheel: Bool { themeStore.pickerStyle == .magneticWheel }
+    private var isIsolatedTest: Bool { CommandLine.arguments.contains("--isolated-test") }
 
     private var restActivityDescription: String {
         switch model.restActivity {
@@ -60,262 +86,1010 @@ struct RestSettingsView: View {
         model.restActivity == .closedEyes || model.restActivity == .combined
     }
 
+    private var intervalOptions: [WheelOption<Int>] {
+        let majorStops: Set<Int> = [10, 20, 30, 45, 60]
+        return stride(from: 10, through: 60, by: 5).map { minutes in
+            let major = majorStops.contains(minutes)
+            return WheelOption(
+                value: minutes,
+                buttonTitle: "每 \(minutes) 分钟",
+                centerTitle: "\(minutes) 分钟",
+                rulerLabel: major ? "\(minutes)" : nil,
+                isMajor: major
+            )
+        }
+    }
+
+    private var restActivityOptions: [WheelOption<EyeRestChoice>] {
+        [
+            WheelOption(value: .lookingAway, buttonTitle: "看远处", centerTitle: "看远处", rulerLabel: "看远处", isMajor: true),
+            WheelOption(value: .closedEyes, buttonTitle: "闭眼小憩", centerTitle: "闭眼小憩", rulerLabel: "闭眼小憩", isMajor: true),
+            WheelOption(value: .combined, buttonTitle: "组合休息", centerTitle: "组合休息", rulerLabel: "组合休息", isMajor: true),
+            WheelOption(value: .random, buttonTitle: "随机", centerTitle: "随机", rulerLabel: "随机", isMajor: true)
+        ]
+    }
+
+    private var restDurationOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 20, buttonTitle: "20 秒", centerTitle: "20 秒", rulerLabel: "20 秒", isMajor: true),
+            WheelOption(value: 30, buttonTitle: "30 秒", centerTitle: "30 秒", rulerLabel: "30 秒", isMajor: true),
+            WheelOption(value: 60, buttonTitle: "1 分钟", centerTitle: "1 分钟", rulerLabel: "1 分钟", isMajor: true)
+        ]
+    }
+
+    private var blinkIntervalOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 3, buttonTitle: "每 3 分钟", centerTitle: "3 分钟", rulerLabel: "3 分钟", isMajor: true),
+            WheelOption(value: 5, buttonTitle: "每 5 分钟", centerTitle: "5 分钟", rulerLabel: "5 分钟", isMajor: true),
+            WheelOption(value: 10, buttonTitle: "每 10 分钟", centerTitle: "10 分钟", rulerLabel: "10 分钟", isMajor: true)
+        ]
+    }
+
+    private var longBreakOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 3, buttonTitle: "3 分钟", centerTitle: "3 分钟", rulerLabel: "3 分钟", isMajor: true),
+            WheelOption(value: 5, buttonTitle: "5 分钟", centerTitle: "5 分钟", rulerLabel: "5 分钟", isMajor: true),
+            WheelOption(value: 10, buttonTitle: "10 分钟", centerTitle: "10 分钟", rulerLabel: "10 分钟", isMajor: true)
+        ]
+    }
+
+    private var animationStyleOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 0, buttonTitle: "眯眼", centerTitle: "眯眼", rulerLabel: "眯眼", isMajor: true),
+            WheelOption(value: 1, buttonTitle: "轻跳", centerTitle: "轻跳", rulerLabel: "轻跳", isMajor: true),
+            WheelOption(value: 2, buttonTitle: "左右晃", centerTitle: "左右晃", rulerLabel: "左右晃", isMajor: true)
+        ]
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
-                    .frame(width: 54, height: 44)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("给眼睛留一点休息时间")
-                        .font(.system(size: 17, weight: .semibold))
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(statusDotColor)
-                            .frame(width: 7, height: 7)
-                        Text(statusLine)
-                            .font(.subheadline)
+        ZStack {
+            windowBackdrop
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 0) {
+                headerBar
+                    .padding(.horizontal, 22)
+                    .padding(.top, 34)
+                    .padding(.bottom, 12)
+
+                tabBar
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 12)
+
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if selectedTab == .reminders {
+                            remindersSections
+                        } else {
+                            appearanceSections
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 2)
+                    .padding(.bottom, 18)
+                }
+
+                Rectangle()
+                    .fill(dividerColor)
+                    .frame(height: 1)
+
+                HStack {
+                    Text("设置会自动保存")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if isWheel {
+                        Text("点击右侧胶囊弹出竖向磁吸滚轮，支持上下滑动")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                            .monospacedDigit()
                     }
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 10)
+                .background(footerBackground)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 18)
-            .padding(.bottom, 12)
-
-            Picker("", selection: $selectedTab) {
-                ForEach(SettingsTab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 22)
-            .padding(.bottom, 6)
-
-            Form {
-                if selectedTab == .reminders {
-                    remindersSections
-                } else {
-                    appearanceSections
-                }
-            }
-            .formStyle(.grouped)
-
-            Divider()
-            HStack {
-                Text("设置会自动保存")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 10)
         }
-        .frame(width: 540, height: 615)
+        .frame(width: 548, height: 615)
     }
+
+    // MARK: - Surfaces
+
+    @ViewBuilder
+    private var windowBackdrop: some View {
+        if isGlass {
+            GlassWindowBackdropView()
+        } else {
+            colorScheme == .dark ? Color(white: 0.07) : Color(white: 0.965)
+        }
+    }
+
+    private var dividerColor: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
+    }
+
+    private var footerBackground: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.black.opacity(0.14) : Color.white.opacity(0.22)
+        }
+        return colorScheme == .dark ? Color(white: 0.09) : Color(white: 0.985)
+    }
+
+    // MARK: - Header & Tabs
+
+    private var headerBar: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
+                .frame(width: 52, height: 42)
+            SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 5) {
+                compactPillToggle(
+                    options: SettingsSurfaceTheme.allCases.map { ($0, $0.title) },
+                    selection: $themeStore.theme,
+                    helpText: "切换外观风格：纯黑白 / 液态玻璃"
+                )
+                compactPillToggle(
+                    options: PickerInteractionStyle.allCases.map { ($0, $0.title) },
+                    selection: $themeStore.pickerStyle,
+                    helpText: "切换选择交互：竖向磁吸滚轮 / 原生下拉"
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func compactPillToggle<Value: Hashable>(
+        options: [(Value, String)],
+        selection: Binding<Value>,
+        helpText: String
+    ) -> some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { item in
+                let active = selection.wrappedValue == item.0
+                Button {
+                    selection.wrappedValue = item.0
+                } label: {
+                    Text(item.1)
+                        .font(.system(size: 10.5, weight: active ? .semibold : .regular))
+                        .foregroundStyle(themeToggleTextColor(active: active))
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(themeTogglePillColor(active: active))
+                        )
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(
+            Capsule(style: .continuous)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.065))
+        )
+        .help(helpText)
+    }
+
+    private func themeToggleTextColor(active: Bool) -> Color {
+        if !active { return .secondary }
+        return colorScheme == .dark ? Color(white: 0.08) : .white
+    }
+
+    private func themeTogglePillColor(active: Bool) -> Color {
+        if !active { return .clear }
+        return colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12)
+    }
+
+    @ViewBuilder
+    private var tabBar: some View {
+        if isGlass, #available(macOS 26.0, *) {
+            // Apply .glassEffect directly to the active label (never inside .background) so text always renders cleanly on top.
+            let trackFill = colorScheme == .dark ? Color.black.opacity(0.32) : Color.black.opacity(0.085)
+            let trackStroke = colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.07)
+            let activeTint = colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.55)
+
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases) { tab in
+                    let active = selectedTab == tab
+                    Button {
+                        if selectedTab != tab {
+                            selectedTab = tab
+                            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                        }
+                    } label: {
+                        tabLabel(tab: tab, active: active)
+                            .foregroundStyle(active ? .primary : .secondary)
+                            .modifier(ActiveGlassCapsuleModifier(active: active, tint: activeTint, dark: colorScheme == .dark))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3.5)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(trackFill)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(trackStroke, lineWidth: 0.75)
+            )
+        } else {
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases) { tab in
+                    let active = selectedTab == tab
+                    Button {
+                        if selectedTab != tab {
+                            selectedTab = tab
+                            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                        }
+                    } label: {
+                        tabLabel(tab: tab, active: active)
+                            .foregroundStyle(monochromeTabForeground(active: active))
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(monochromeTabFill(active: active))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+            )
+        }
+    }
+
+    private func tabLabel(tab: SettingsTab, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: 12, weight: active ? .semibold : .medium))
+            Text(tab.title)
+                .font(.system(size: 13, weight: active ? .semibold : .regular))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 7.5)
+        .contentShape(Capsule())
+    }
+
+    private func monochromeTabForeground(active: Bool) -> Color {
+        if !active { return .secondary }
+        return colorScheme == .dark ? Color(white: 0.08) : .white
+    }
+
+    private func monochromeTabFill(active: Bool) -> Color {
+        if !active { return .clear }
+        return colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12)
+    }
+
+    // MARK: - Tab 1: 提醒与休息
 
     @ViewBuilder
     private var remindersSections: some View {
-        Section {
-            SettingRow("提醒间隔") {
-                Picker("", selection: $model.interval) {
-                    ForEach([10, 20, 30, 45, 60], id: \.self) { Text("每 \($0) 分钟").tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
+        SettingsCardSection("定时休息", isGlass: isGlass) {
+            SettingsRow("提醒间隔") {
+                UnifiedOptionPicker(
+                    options: intervalOptions,
+                    selection: $model.interval,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
             }
 
-            SettingRow("定时休息方式", subtitle: restActivityDescription) {
-                Picker("", selection: $model.restActivity) {
-                    Text("看远处").tag(EyeRestChoice.lookingAway)
-                    Text("闭眼小憩").tag(EyeRestChoice.closedEyes)
-                    Text("组合休息").tag(EyeRestChoice.combined)
-                    Text("随机").tag(EyeRestChoice.random)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow("定时休息方式", subtitle: restActivityDescription) {
+                UnifiedOptionPicker(
+                    options: restActivityOptions,
+                    selection: $model.restActivity,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 116
+                )
             }
 
-            SettingRow("望远休息时长", subtitle: "开始后移开鼠标也会继续计时，修改从下一次休息生效。", dimmed: awayDurationDisabled) {
-                Picker("", selection: $model.restDuration) {
-                    Text("20 秒").tag(20)
-                    Text("30 秒").tag(30)
-                    Text("1 分钟").tag(60)
-                }
-                .labelsHidden()
-                .fixedSize()
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow("望远休息时长", subtitle: "开始后移开鼠标也会继续计时，修改从下一次休息生效。", dimmed: awayDurationDisabled) {
+                UnifiedOptionPicker(
+                    options: restDurationOptions,
+                    selection: $model.restDuration,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
                 .disabled(awayDurationDisabled)
             }
-
-            SettingRow("休息结束时轻声提示") {
-                HStack(spacing: 8) {
-                    Button("试听", action: previewSound)
-                        .controlSize(.small)
-                    Toggle("", isOn: $model.endSoundEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-            }
-        } header: {
-            Text("定时休息")
         }
 
-        Section {
-            SettingRow("定时提醒眨眼", subtitle: "轻提示会自行收起，不检测眨眼。") {
-                HStack(spacing: 8) {
-                    Button("预览", action: previewBlink)
-                        .controlSize(.small)
-                    Toggle("", isOn: $model.blinkEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
+        SettingsCardSection("记得眨眨眼", isGlass: isGlass) {
+            SettingsRow("定时提醒眨眼", subtitle: "轻提示会自行收起，不检测眨眼。") {
+                HStack(spacing: 10) {
+                    SettingsActionButton("预览", isGlass: isGlass, action: previewBlink)
+                    SettingsToggle(isOn: $model.blinkEnabled, isGlass: isGlass)
                 }
             }
 
-            SettingRow("眨眼提醒间隔", dimmed: !model.blinkEnabled) {
-                Picker("", selection: $model.blinkInterval) {
-                    ForEach([3, 5, 10], id: \.self) { Text("每 \($0) 分钟").tag($0) }
-                }
-                .labelsHidden()
-                .fixedSize()
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow("眨眼提醒间隔", dimmed: !model.blinkEnabled) {
+                UnifiedOptionPicker(
+                    options: blinkIntervalOptions,
+                    selection: $model.blinkInterval,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
                 .disabled(!model.blinkEnabled)
             }
-        } header: {
-            Text("记得眨眨眼")
         }
 
-        Section {
-            SettingRow("离屏时长", subtitle: "主动开启，离开屏幕走动一下；不定时提醒，熄屏、锁屏或睡眠会自动取消。") {
-                HStack(spacing: 8) {
-                    Picker("", selection: $model.longBreakMinutes) {
-                        ForEach([3, 5, 10], id: \.self) { Text("\($0) 分钟").tag($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Button("开始离屏休息", action: previewLongBreak)
-                        .controlSize(.small)
-                }
+        SettingsCardSection("离屏长休息", isGlass: isGlass) {
+            SettingsRow("离屏时长", subtitle: "主动开启，离开屏幕走动一下；不定时提醒，熄屏、锁屏或睡眠会自动取消。") {
+                UnifiedOptionPicker(
+                    options: longBreakOptions,
+                    selection: $model.longBreakMinutes,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
             }
-        } header: {
-            Text("离屏长休息")
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            HStack {
+                Spacer()
+                SettingsActionButton("开始离屏休息", isGlass: isGlass, action: previewLongBreak)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
         }
     }
 
+    // MARK: - Tab 2: 外观与场景
+
     @ViewBuilder
     private var appearanceSections: some View {
-        Section {
-            SettingRow("陪伴角色") {
-                Picker("", selection: $model.mascot) {
-                    ForEach(MascotKind.allCases.filter { $0 != .bichon || $0 == model.mascot }) { mascot in
-                        Text(mascot.title).tag(mascot)
+        SettingsCardSection(model.mascot == .cat ? "展示与小猫" : "展示与角色", isGlass: isGlass) {
+            SettingsRow("陪伴角色") {
+                let mascots = MascotKind.allCases.filter { $0 != .bichon || $0 == model.mascot }
+                SettingsSegmentControl(
+                    options: mascots.map { ($0, $0.title) },
+                    selection: $model.mascot,
+                    isGlass: isGlass
+                )
+            }
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            // Fixed-height style row prevents vertical layout jumps when switching mascots.
+            SettingsRow("角色样式") {
+                Group {
+                    if model.mascot == .cat {
+                        SettingsSegmentControl(
+                            options: [(false, "平面"), (true, "柔和立体")],
+                            selection: $model.shaded,
+                            isGlass: isGlass
+                        )
+                    } else if model.mascot == .golden || model.mascot == .bichon {
+                        SettingsSegmentControl(
+                            options: DogInk.allCases.map { ($0, $0.title) },
+                            selection: $model.dogInk,
+                            isGlass: isGlass
+                        )
+                    } else {
+                        Text("默认样式")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+                .frame(minHeight: 26, alignment: .trailing)
             }
 
-            if model.mascot == .golden || model.mascot == .bichon {
-                SettingRow("小狗颜色", subtitle: "黄色与小猫一致；黑白线条会随背景调整。") {
-                    Picker("", selection: $model.dogInk) {
-                        ForEach(DogInk.allCases) { ink in Text(ink.title).tag(ink) }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
-            }
+            SettingsCardDivider(isGlass: isGlass)
 
-            if model.mascot == .cat {
-                SettingRow("小猫使用柔和立体效果") {
-                    Toggle("", isOn: $model.shaded)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-            }
-
-            SettingRow(
+            SettingsRow(
                 "提醒位置",
                 subtitle: model.placement == .notch
                     ? "\(model.mascot.title)和提醒在刘海展开。"
                     : "\(model.mascot.title)和提醒在菜单栏图标下方展开，不占用刘海。"
             ) {
-                Picker("", selection: $model.placement) {
-                    Text("刘海").tag(ReminderPlacement.notch)
-                    Text("菜单栏").tag(ReminderPlacement.menuBar)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+                SettingsSegmentControl(
+                    options: [
+                        (ReminderPlacement.notch, "刘海"),
+                        (ReminderPlacement.menuBar, "菜单栏")
+                    ],
+                    selection: $model.placement,
+                    isGlass: isGlass
+                )
             }
 
-            SettingRow(
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow(
                 model.placement == .notch ? "鼠标移到刘海时展开" : "鼠标移到菜单栏\(model.mascot.title)时展开",
-                subtitle: isIsolatedTest ? "测试版关闭自动悬停，可使用下方按钮手动预览。" : nil,
+                subtitle: isIsolatedTest ? "测试版关闭自动悬停，可点击菜单栏手动体验。" : nil,
                 dimmed: isIsolatedTest
             ) {
-                Toggle("", isOn: $model.hoverEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
+                SettingsToggle(isOn: $model.hoverEnabled, isGlass: isGlass)
                     .disabled(isIsolatedTest)
             }
 
-            SettingRow("菜单栏\(model.mascot.title)动作") {
-                Picker("", selection: $model.animationStyle) {
-                    Text("眯眼").tag(0)
-                    Text("轻跳").tag(1)
-                    Text("左右晃").tag(2)
-                }
-                .labelsHidden()
-                .fixedSize()
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow("菜单栏\(model.mascot.title)动作") {
+                UnifiedOptionPicker(
+                    options: animationStyleOptions,
+                    selection: $model.animationStyle,
+                    interactionStyle: themeStore.pickerStyle,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
             }
-        } header: {
-            Text(model.mascot == .cat ? "展示与小猫" : "展示与角色")
         }
 
-        Section {
-            SettingRow(
+        SettingsCardSection("全屏使用", isGlass: isGlass) {
+            SettingsRow(
                 "全屏时也提醒",
                 subtitle: "默认开启，适合全屏工作。临时看视频时可在菜单栏选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
             ) {
-                Toggle("", isOn: $model.fullScreenRemindersEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
+                SettingsToggle(isOn: $model.fullScreenRemindersEnabled, isGlass: isGlass)
             }
 
             if model.fullscreenPolicy.isFullscreen {
+                SettingsCardDivider(isGlass: isGlass)
                 HStack {
                     Spacer()
-                    Button(model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒") {
+                    SettingsActionButton(
+                        model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒",
+                        isGlass: isGlass
+                    ) {
                         model.toggleFullscreenPause()
                     }
-                    .controlSize(.small)
                     .disabled(!model.fullScreenRemindersEnabled)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
-        } header: {
-            Text("全屏使用")
-        }
-
-        Section {
-            HStack(spacing: 8) {
-                Button("休息提醒", action: previewRest)
-                Button("闭眼小憩", action: previewClosedEyes)
-                Button("组合休息", action: previewCombined)
-                Button("菜单栏动作", action: previewCat)
-                Button("\(model.mascot.title)互动", action: previewNotch)
-                Spacer(minLength: 0)
-            }
-            .controlSize(.small)
-        } header: {
-            Text("试一下")
         }
     }
 }
 
-private struct SettingRow<Control: View>: View {
+@available(macOS 26.0, *)
+private struct ActiveGlassCapsuleModifier: ViewModifier {
+    let active: Bool
+    let tint: Color
+    let dark: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+                .shadow(color: .black.opacity(dark ? 0.30 : 0.13), radius: 4, y: 1.5)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Unified Picker (Vertical Magnetic Wheel Popover & Native NSMenu)
+
+private struct WheelOption<Value: Hashable> {
+    let value: Value
+    let buttonTitle: String
+    let centerTitle: String
+    let rulerLabel: String?
+    let isMajor: Bool
+}
+
+private struct UnifiedOptionPicker<Value: Hashable>: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let options: [WheelOption<Value>]
+    @Binding var selection: Value
+    let interactionStyle: PickerInteractionStyle
+    let isGlass: Bool
+    let wheelWidth: CGFloat
+
+    @State private var isWheelOpen = false
+    @State private var menuAnchorView: NSView?
+
+    private var currentTitle: String {
+        options.first(where: { $0.value == selection })?.buttonTitle ?? ""
+    }
+
+    var body: some View {
+        Button {
+            guard isEnabled else { return }
+            switch interactionStyle {
+            case .magneticWheel:
+                isWheelOpen.toggle()
+            case .nativeMenu:
+                presentNativeMenu()
+            }
+        } label: {
+            PickerCapsuleLabel(title: currentTitle, isGlass: isGlass, isActive: isWheelOpen)
+        }
+        .buttonStyle(.plain)
+        .background(MenuAnchorBridge(anchorView: $menuAnchorView))
+        .popover(isPresented: $isWheelOpen, arrowEdge: .bottom) {
+            VerticalMagneticWheelPopover(
+                options: options,
+                selection: $selection,
+                isGlass: isGlass,
+                width: wheelWidth,
+                close: { isWheelOpen = false }
+            )
+        }
+        .opacity(isEnabled ? 1 : 0.45)
+    }
+
+    private func presentNativeMenu() {
+        guard let anchor = menuAnchorView else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        var selectedItem: NSMenuItem?
+        for option in options {
+            let item = NSMenuItem(title: option.buttonTitle, action: #selector(MenuActionTarget.select(_:)), keyEquivalent: "")
+            let target = MenuActionTarget {
+                if selection != option.value {
+                    selection = option.value
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+            }
+            item.target = target
+            item.representedObject = target
+            item.state = (option.value == selection) ? .on : .off
+            if option.value == selection { selectedItem = item }
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: selectedItem, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+    }
+}
+
+private final class MenuActionTarget: NSObject {
+    let handler: () -> Void
+    init(_ handler: @escaping () -> Void) { self.handler = handler }
+    @objc func select(_ sender: Any?) { handler() }
+}
+
+private struct MenuAnchorBridge: NSViewRepresentable {
+    @Binding var anchorView: NSView?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { anchorView = view }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if anchorView !== nsView {
+            DispatchQueue.main.async { anchorView = nsView }
+        }
+    }
+}
+
+private struct MiniDialKnurlIcon: View {
+    let highlighted: Bool
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 2.2) {
+            Capsule(style: .continuous)
+                .frame(width: 5.5, height: 1.2)
+            Capsule(style: .continuous)
+                .frame(width: 8.5, height: 1.3)
+            Capsule(style: .continuous)
+                .frame(width: 5.5, height: 1.2)
+        }
+        .foregroundStyle(highlighted ? Color.primary.opacity(0.82) : Color.secondary.opacity(0.75))
+        .frame(width: 10, height: 11, alignment: .trailing)
+    }
+}
+
+private struct PickerCapsuleLabel: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
+
+    let title: String
+    let isGlass: Bool
+    let isActive: Bool
+
+    var body: some View {
+        let content = HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            MiniDialKnurlIcon(highlighted: hovering || isActive)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(width: 100, alignment: .leading)
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+        Group {
+            if isGlass, #available(macOS 26.0, *) {
+                let tint = colorScheme == .dark
+                    ? Color.white.opacity(isActive ? 0.16 : (hovering ? 0.10 : 0.04))
+                    : Color.white.opacity(isActive ? 0.65 : (hovering ? 0.45 : 0.28))
+                content
+                    .glassEffect(.regular.tint(tint).interactive(), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(
+                                colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.09),
+                                lineWidth: 0.75
+                            )
+                    )
+            } else {
+                let fill = colorScheme == .dark
+                    ? Color.white.opacity(isActive ? 0.16 : (hovering ? 0.12 : 0.07))
+                    : Color.black.opacity(isActive ? 0.10 : (hovering ? 0.07 : 0.04))
+                let stroke = colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.13)
+                content
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(fill)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(stroke, lineWidth: 0.75)
+                    )
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+}
+
+private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let options: [WheelOption<Value>]
+    @Binding var selection: Value
+    let isGlass: Bool
+    let width: CGFloat
+    let close: () -> Void
+
+    @State private var dragStartIndex: Int?
+    @State private var dragOffset: CGFloat = 0
+
+    private let rowHeight: CGFloat = 26
+
+    private var selectedIndex: Int {
+        options.firstIndex(where: { $0.value == selection }) ?? 0
+    }
+
+    private var drumHeight: CGFloat {
+        options.count > 5 ? 162 : 126
+    }
+
+    var body: some View {
+        ZStack {
+            // Centered magnetic highlight lens
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                .fill(lensFill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                        .strokeBorder(lensStroke, lineWidth: 0.75)
+                )
+                .frame(height: 30)
+                .padding(.horizontal, 7)
+
+            // Rolling vertical ticks and labels
+            ZStack {
+                ForEach(Array(options.enumerated()), id: \.offset) { idx, option in
+                    let relativeSteps = CGFloat(idx - selectedIndex) + (dragOffset / rowHeight)
+                    let yOffset = relativeSteps * rowHeight
+                    let distance = abs(relativeSteps)
+                    let isSelected = idx == selectedIndex
+                    let visible = distance < (drumHeight / rowHeight) * 0.65
+
+                    if visible {
+                        wheelRow(option: option, isSelected: isSelected, distance: distance)
+                            .frame(height: rowHeight)
+                            .offset(y: yOffset)
+                            .onTapGesture {
+                                if isSelected {
+                                    close()
+                                } else {
+                                    selectIndex(idx)
+                                }
+                            }
+                    }
+                }
+            }
+            .animation(.spring(response: 0.22, dampingFraction: 0.80), value: selectedIndex)
+            .frame(height: drumHeight)
+            .clipped()
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.20),
+                        .init(color: .black, location: 0.80),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+        .frame(width: width, height: drumHeight)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 2)
+                .onChanged { value in
+                    if dragStartIndex == nil {
+                        dragStartIndex = selectedIndex
+                    }
+                    let startIdx = dragStartIndex ?? selectedIndex
+                    let stepDelta = Int(round(-value.translation.height / rowHeight))
+                    let targetIdx = min(max(0, startIdx + stepDelta), options.count - 1)
+                    if targetIdx != selectedIndex {
+                        selectIndex(targetIdx)
+                    }
+                    let remainder = value.translation.height + CGFloat(targetIdx - startIdx) * rowHeight
+                    dragOffset = remainder * 0.25
+                }
+                .onEnded { _ in
+                    dragStartIndex = nil
+                    withAnimation(.spring(response: 0.20, dampingFraction: 0.82)) {
+                        dragOffset = 0
+                    }
+                }
+        )
+        .overlay {
+            VerticalScrollStepCatcher { step in
+                let next = min(max(0, selectedIndex + step), options.count - 1)
+                selectIndex(next)
+            }
+        }
+        .background {
+            if !isGlass {
+                (colorScheme == .dark ? Color(white: 0.11) : Color(white: 0.99))
+                    .ignoresSafeArea()
+            }
+        }
+    }
+
+    private func wheelRow(option: WheelOption<Value>, isSelected: Bool, distance: CGFloat) -> some View {
+        let opacity = isSelected ? 1.0 : max(0.24, 1.0 - Double(distance) * 0.30)
+        let scale: CGFloat = isSelected ? 1.0 : max(0.88, 1.0 - distance * 0.045)
+        let tickWidth: CGFloat = isSelected ? 11 : (option.isMajor ? 8 : 4.5)
+        let tickHeight: CGFloat = isSelected ? 1.8 : (option.isMajor ? 1.2 : 1.0)
+        let tickColor: Color = isSelected
+            ? (colorScheme == .dark ? Color.white : Color.black)
+            : (colorScheme == .dark ? Color.white.opacity(option.isMajor ? 0.42 : 0.24) : Color.black.opacity(option.isMajor ? 0.36 : 0.20))
+
+        return HStack(spacing: 8) {
+            Capsule(style: .continuous)
+                .fill(tickColor)
+                .frame(width: tickWidth, height: tickHeight)
+                .frame(width: 12, alignment: .leading)
+
+            if isSelected {
+                Text(option.centerTitle)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            } else if let label = option.rulerLabel {
+                Text(label)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text("·")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary.opacity(0.45))
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .scaleEffect(scale)
+        .opacity(opacity)
+        .contentShape(Rectangle())
+    }
+
+    private var lensFill: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.065)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.06)
+    }
+
+    private var lensStroke: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.22) : Color.black.opacity(0.08)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+    }
+
+    private func selectIndex(_ index: Int) {
+        guard index >= 0 && index < options.count else { return }
+        let target = options[index].value
+        guard target != selection else { return }
+        selection = target
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+}
+
+private struct VerticalScrollStepCatcher: NSViewRepresentable {
+    let onStep: (Int) -> Void
+
+    func makeNSView(context: Context) -> ScrollStepView {
+        let view = ScrollStepView()
+        view.onStep = onStep
+        return view
+    }
+
+    func updateNSView(_ nsView: ScrollStepView, context: Context) {
+        nsView.onStep = onStep
+    }
+
+    final class ScrollStepView: NSView {
+        var onStep: ((Int) -> Void)?
+        private var accumulatedY: CGFloat = 0
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            return nil
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeMonitor()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, let window = self.window, event.window === window else { return event }
+                let local = self.convert(event.locationInWindow, from: nil)
+                guard self.bounds.contains(local) else { return event }
+                let dy = event.scrollingDeltaY
+                guard abs(dy) > 0.15 else { return event }
+                if event.phase == .began || event.phase == .ended || event.phase == .cancelled {
+                    self.accumulatedY = 0
+                }
+                self.accumulatedY += dy
+                let threshold: CGFloat = event.hasPreciseScrollingDeltas ? 22 : 1
+                if abs(self.accumulatedY) >= threshold {
+                    let step = self.accumulatedY < 0 ? 1 : -1
+                    self.accumulatedY = 0
+                    self.onStep?(step)
+                }
+                return nil
+            }
+        }
+
+        private func removeMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
+    }
+}
+
+// MARK: - Subviews & Styled Controls
+
+private struct SettingsStatusHeader: View {
+    @ObservedObject var model: ReminderModel
+    let isIsolatedTest: Bool
+    let isGlass: Bool
+
+    private var statusLine: String {
+        if isIsolatedTest { return "角色测试版 · 不自动提醒" }
+        if Bundle.main.bundleIdentifier == "local.rest-eye.beta" { return "测试版 · \(model.statusText)" }
+        return model.statusText
+    }
+
+    private var statusDotColor: Color {
+        if isIsolatedTest { return .secondary }
+        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
+            return .orange
+        }
+        return isGlass ? .green : Color(red: 0.92, green: 0.74, blue: 0.14)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("给眼睛留一点休息时间")
+                .font(.system(size: 16.5, weight: .semibold))
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 6.5, height: 6.5)
+                Text(statusLine)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+    }
+}
+
+private struct SettingsCardSection<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let title: String
+    let isGlass: Bool
+    let content: () -> Content
+
+    init(_ title: String, isGlass: Bool, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.isGlass = isGlass
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 6)
+
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(cardBorderColor, lineWidth: 0.75)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var cardBackground: some View {
+        if isGlass {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.54))
+        } else {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
+        }
+    }
+
+    private var cardBorderColor: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.75)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
+    }
+}
+
+private struct SettingsCardDivider: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let isGlass: Bool
+
+    var body: some View {
+        Rectangle()
+            .fill(
+                isGlass
+                    ? (colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.07))
+                    : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+            )
+            .frame(height: 0.75)
+            .padding(.horizontal, 14)
+    }
+}
+
+private struct SettingsRow<Control: View>: View {
     let title: String
     let subtitle: String?
     let dimmed: Bool
@@ -332,19 +1106,219 @@ private struct SettingRow<Control: View>: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .center, spacing: 12) {
                 Text(title)
+                    .font(.system(size: 13))
                     .foregroundStyle(dimmed ? .secondary : .primary)
                 Spacer(minLength: 8)
                 control()
             }
             if let subtitle {
                 Text(subtitle)
-                    .font(.caption)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 1)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
+}
+
+private struct SettingsSegmentControl<Value: Hashable>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let options: [(Value, String)]
+    @Binding var selection: Value
+    let isGlass: Bool
+
+    var body: some View {
+        if isGlass {
+            HStack(spacing: 2) {
+                ForEach(options, id: \.0) { item in
+                    let active = selection == item.0
+                    Button {
+                        if selection != item.0 {
+                            selection = item.0
+                            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                        }
+                    } label: {
+                        Text(item.1)
+                            .font(.system(size: 12, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? .primary : .secondary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background {
+                                if active {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(colorScheme == .dark ? Color.white.opacity(0.22) : Color.white.opacity(0.88))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.30) : Color.white, lineWidth: 0.7)
+                                        )
+                                        .shadow(color: .black.opacity(colorScheme == .dark ? 0.25 : 0.11), radius: 2.5, y: 1)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2.5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.black.opacity(0.28) : Color.black.opacity(0.065))
+            )
+        } else {
+            HStack(spacing: 2) {
+                ForEach(options, id: \.0) { item in
+                    let active = selection == item.0
+                    Button {
+                        if selection != item.0 {
+                            selection = item.0
+                            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                        }
+                    } label: {
+                        Text(item.1)
+                            .font(.system(size: 12, weight: active ? .medium : .regular))
+                            .foregroundStyle(active ? (colorScheme == .dark ? Color(white: 0.08) : .white) : .primary.opacity(0.82))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(active ? (colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12)) : .clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(2)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+            )
+        }
+    }
+}
+
+private struct SettingsToggle: View {
+    @Binding var isOn: Bool
+    let isGlass: Bool
+
+    var body: some View {
+        if isGlass {
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        } else {
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(MonochromeSwitchStyle())
+        }
+    }
+}
+
+private struct MonochromeSwitchStyle: ToggleStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        let trackFill: Color = on
+            ? (colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12))
+            : (colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.16))
+        let knobFill: Color = on
+            ? (colorScheme == .dark ? Color(white: 0.10) : .white)
+            : .white
+
+        Button {
+            withAnimation(.easeOut(duration: 0.14)) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule(style: .continuous)
+                    .fill(trackFill)
+                    .frame(width: 34, height: 19)
+                Circle()
+                    .fill(knobFill)
+                    .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
+                    .frame(width: 15, height: 15)
+                    .padding(2)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+private struct SettingsActionButton: View {
+    let title: String
+    let isGlass: Bool
+    let action: () -> Void
+
+    init(_ title: String, isGlass: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.isGlass = isGlass
+        self.action = action
+    }
+
+    var body: some View {
+        if isGlass, #available(macOS 26.0, *) {
+            Button(title, action: action)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+        } else {
+            Button(title, action: action)
+                .buttonStyle(MonochromeActionButtonStyle())
+        }
+    }
+}
+
+private struct MonochromeActionButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let baseFill = colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.04)
+        let hoverFill = colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+        let pressFill = colorScheme == .dark ? Color.white.opacity(0.20) : Color.black.opacity(0.13)
+        let stroke = colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.14)
+
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(configuration.isPressed ? pressFill : (hovering ? hoverFill : baseFill))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(stroke, lineWidth: 0.75)
+            )
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { hovering = $0 }
+    }
+}
+
+struct GlassWindowBackdropView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *) {
+            let view = NSGlassEffectView()
+            view.style = .regular
+            return view
+        }
+        let visual = NSVisualEffectView()
+        visual.material = .hudWindow
+        visual.blendingMode = .behindWindow
+        visual.state = .active
+        return visual
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 final class RestSettingsWindow: NSWindow {

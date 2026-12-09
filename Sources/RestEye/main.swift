@@ -117,9 +117,6 @@ struct CatView: View, Animatable {
     @Published var blinkRemaining = 300
     private var blinkClock = BlinkReminderClock()
     var onBlinkDue: (() -> Bool)?
-    @Published var endSoundEnabled = UserDefaults.standard.object(forKey: "endSoundEnabled") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(endSoundEnabled, forKey: "endSoundEnabled") }
-    }
     @Published var restDuration: Int {
         didSet { UserDefaults.standard.set(restDuration, forKey: "restDuration") }
     }
@@ -142,7 +139,8 @@ struct CatView: View, Animatable {
 
     init(monitorScreen: Bool = true) {
         let saved = UserDefaults.standard.integer(forKey: "interval")
-        let initialInterval = [10, 20, 30, 45, 60].contains(saved) ? saved : 20
+        let validIntervals = Array(stride(from: 10, through: 60, by: 5))
+        let initialInterval = validIntervals.contains(saved) ? saved : 20
         interval = initialInterval
         shaded = UserDefaults.standard.bool(forKey: "shaded")
         let savedDuration = UserDefaults.standard.integer(forKey: "restDuration")
@@ -248,13 +246,21 @@ struct CatView: View, Animatable {
 
 struct MenuView: View {
     @ObservedObject var model: ReminderModel
+    @ObservedObject var themeStore: SettingsUIThemeStore
     var openSettings: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isGlass: Bool { themeStore.theme == .liquidGlass }
 
     private var statusDotColor: Color {
         if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
             return .orange
         }
-        return .green
+        return isGlass ? .green : Color(red: 0.92, green: 0.74, blue: 0.14)
+    }
+
+    private var dividerColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.08)
     }
 
     var body: some View {
@@ -281,13 +287,16 @@ struct MenuView: View {
             .padding(.top, 4)
             .padding(.bottom, 8)
 
-            Divider()
+            Rectangle()
+                .fill(dividerColor)
+                .frame(height: 0.75)
                 .padding(.horizontal, 6)
-                .padding(.vertical, 3)
+                .padding(.vertical, 4)
 
             MenuRowButton(
                 title: model.paused ? "继续提醒" : "暂停提醒",
-                systemImage: model.paused ? "play.circle" : "pause.circle"
+                systemImage: model.paused ? "play.circle" : "pause.circle",
+                isGlass: isGlass
             ) {
                 model.togglePause()
             }
@@ -295,33 +304,43 @@ struct MenuView: View {
             if model.fullscreenPolicy.isFullscreen && model.fullScreenRemindersEnabled {
                 MenuRowButton(
                     title: model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒",
-                    systemImage: model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled"
+                    systemImage: model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled",
+                    isGlass: isGlass
                 ) {
                     model.toggleFullscreenPause()
                 }
             }
 
-            Divider()
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-
-            MenuRowButton(title: "打开设置…", systemImage: "gearshape") {
+            MenuRowButton(title: "打开设置…", systemImage: "gearshape", isGlass: isGlass) {
                 openSettings()
             }
 
-            MenuRowButton(title: "退出", systemImage: "power") {
+            Rectangle()
+                .fill(dividerColor)
+                .frame(height: 0.75)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+
+            MenuRowButton(title: "退出", systemImage: "power", isGlass: isGlass) {
                 NSApplication.shared.terminate(nil)
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 10)
         .frame(width: 236)
+        .background {
+            if !isGlass {
+                (colorScheme == .dark ? Color(white: 0.09) : Color(white: 0.99))
+                    .ignoresSafeArea()
+            }
+        }
     }
 }
 
 private struct MenuRowButton: View {
     let title: String
     let systemImage: String
+    let isGlass: Bool
     let action: () -> Void
     @State private var hovering = false
 
@@ -340,22 +359,38 @@ private struct MenuRowButton: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(MenuRowButtonStyle(hovering: hovering))
+        .buttonStyle(MenuRowButtonStyle(hovering: hovering, isGlass: isGlass))
         .onHover { hovering = $0 }
     }
 }
 
 private struct MenuRowButtonStyle: ButtonStyle {
     let hovering: Bool
+    let isGlass: Bool
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(configuration.isPressed ? Color.primary.opacity(0.14) : (hovering ? Color.primary.opacity(0.08) : .clear))
-            )
+        let highlighted = hovering || configuration.isPressed
+        if isGlass, #available(macOS 26.0, *) {
+            if highlighted {
+                configuration.label
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : 0.08))
+                    )
+                    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                configuration.label
+            }
+        } else {
+            configuration.label
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(configuration.isPressed ? Color.primary.opacity(0.14) : (hovering ? Color.primary.opacity(0.08) : .clear))
+                )
+        }
     }
 }
 
@@ -385,6 +420,7 @@ struct ReminderView: View {
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let model = ReminderModel(monitorScreen: !CommandLine.arguments.contains("--isolated-test"))
+    let themeStore = SettingsUIThemeStore()
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = NSPopover()
     var panel: NSPanel?
@@ -395,11 +431,6 @@ struct ReminderView: View {
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
     private var mascotObservers = Set<AnyCancellable>()
-    private let restEndSound: NSSound? = {
-        let sound = NSSound(named: NSSound.Name("Pop"))
-        sound?.volume = 0.22
-        return sound
-    }()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         if let button = statusItem.button {
@@ -421,7 +452,7 @@ struct ReminderView: View {
         }
         popover.behavior = .transient
         popover.delegate = self
-        let menuController = NSHostingController(rootView: MenuView(model: model, openSettings: { [weak self] in self?.openSettings() }))
+        let menuController = NSHostingController(rootView: MenuView(model: model, themeStore: themeStore, openSettings: { [weak self] in self?.openSettings() }))
         menuController.sizingOptions = .preferredContentSize
         popover.contentViewController = menuController
         model.onDue = { [weak self] in
@@ -433,7 +464,6 @@ struct ReminderView: View {
         model.onScreenUnavailable = { [weak self] in
             self?.popover.performClose(nil)
             self?.notchExperiment.suspendPresentation()
-            self?.restEndSound?.stop()
         }
         notchExperiment.canPresent = { [weak self] in self?.model.screenPolicy.unavailable == false }
         model.onBlinkDue = { [weak self] in
@@ -446,7 +476,6 @@ struct ReminderView: View {
             guard let self = self else { return }
             self.model.restart()
             self.model.restartBlink()
-            if self.model.endSoundEnabled { self.playRestEndSound() }
         }
         notchExperiment.longBreakDuration = { [weak self] in (self?.model.longBreakMinutes ?? 5) * 60 }
         notchExperiment.onOpenSettings = { [weak self] in self?.openSettings() }
@@ -672,19 +701,24 @@ struct ReminderView: View {
     func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
-            let window = RestSettingsWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 615), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            let window = RestSettingsWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 548, height: 615),
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
             window.title = Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? "休息一下 · 测试版设置" : "休息一下 · 设置"
+            window.titlebarAppearsTransparent = true
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, previewRest: { [weak self] in self?.showReminder() }, previewCat: { [weak self] in self?.animateCat(preview: true) }, previewNotch: { [weak self] in self?.showNotchPeek() }, previewSound: { [weak self] in self?.playRestEndSound() }, previewClosedEyes: { [weak self] in self?.showClosedEyes() }, previewCombined: { [weak self] in self?.showRestActivity(.combined) }, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in guard let self = self else { return }; _ = self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen) }))
+            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in guard let self = self else { return }; _ = self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen) }))
             window.center()
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-    func playRestEndSound() {
-        restEndSound?.stop()
-        restEndSound?.play()
     }
     func showNotchPeek() {
         notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen)
