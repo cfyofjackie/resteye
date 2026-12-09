@@ -22,4 +22,17 @@
 
 ## 最近交接
 
-- 本轮整理了分支选择与交接约定。下一项功能还未确定。新任务确认后，在这里补充任务分支、验证和下一步。
+### `cfyofjackie/feat/notch-adjust`（刘海展开区专项更新）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-notch-adjust`（已先 fast-forward 对齐本地 `main` `7e992d8`）。
+- **代码提交**（均仅本地提交，**未推送远程、未合并到 `main`**）：
+  1. `c7209f1` — `Make notch rest shortcuts optional and enlarge idle companion`：移植参考一（`5ccecc6..479fd04`），刘海日常展开默认隐藏 5 个快捷按钮，设置中可开启并持久化，维持展开尺寸与同步命中范围，隐藏按钮时角色为 108pt 布局。
+  2. `efa760d` — `Add notch pupil tracking with 2.55s greeting and idle return`：移植参考二（`479fd04..230ad9d`，Beta 10），保留固定眼区画布 `MascotPupil.swift`、2.55 秒 `.notchGreeting`、二维瞳孔跟随、鼠标停下停留 1 秒回中、移出回正与高刷显示同步。
+  3. `39cda43` — `Refine notch copy rotation, time-adaptive window, and eye symmetry`：新增不连续重复的轮换文案 `NotchCopyDeck.swift`（日常悬停 3 句、休息完成 2 组、眨眼提醒 3 组）；新增随本机时段自动切换晴昼/晚霞/星月夜空的质感风景窗 `NotchWindowScene.swift`；三只角色眼中心与闭眼弧线对称居中（`0.365 / 0.635`）并在 45° 斜看时增加柔和白边余量；保留 Public 现有菜单栏、计时与提醒行为。
+- **验证结果**：
+  - **编译与自动检查**：`swift build`（Debug）与 `swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`。
+  - **本地独立试用包**：已构建并临时签名 `TestBuilds/notch-adjust-preview/Rest Eye Test.app`（Bundle ID：`local.rest-eye.notch-adjust-test`，与正式版及旧测试版偏好隔离；未覆盖或重启正式版 `Rest Eye.app`）。
+  - **用户体验验收**：待用户在真实刘海上验收按钮开关、面板尺寸、轮换文案位置、随时间变化窗户质感、眼洞居中与瞳孔渲染、2.55 秒迎宾交接及 1 秒停留回中。
+- **下一步**：
+  1. 在真实刘海上试用 `TestBuilds/notch-adjust-preview/Rest Eye Test.app`。
+  2. 如有窗户质感、文案或间距微调，继续在 `cfyofjackie/feat/notch-adjust` 迭代；验收通过后再按授权合并 `main` 并决定是否推送/发版。
