@@ -3,9 +3,9 @@
 ## 当前发布
 
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
-- [v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0) 指向 `2aa46c5`，安装附件有 DMG 和 ZIP。已验证匿名下载及 DMG 文件一致性。
+- [v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0) 指向 `854f738`，安装附件有通用架构（Apple 芯片 + Intel）DMG（`RestEye-0.2.0-macOS.dmg`）和 ZIP（`RestEye-0.2.0-macOS.zip`）。已验证匿名下载及 SHA-256 文件一致性。
+- 历史首版 [v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0) 指向 `2aa46c5`。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
-- 刘海快捷按钮开关的旧试验在原开发仓库的 `feat/notch-shortcuts`。它可供讨论和移植时参考，目前已通过 `notch-adjust` 进入公开主线。
 
 ## Orca 新会话
 
@@ -33,19 +33,21 @@
   5. `c71e62d` — `Avoid flashing looking-away invitation when ending rest early`：修复提前结束休息时闪现望远邀请与窗户界面的问题。
   6. `5d829c3` — `Transition to finished state when ending rest early`：新增 `EyeRestSession.finishEarly()`，提前结束平滑过渡到 `.finished` 结束动画与轮换文案。
 
-### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化，已合并到本地 `main`）
+### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化，已合并 `main` 并发布 `v0.2.0`）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`
-- **代码提交**（**已合并到本地 `main` `7f2240c`，尚未推送远程**）：
+- **代码提交**（**已合并 `main`、已推送远程并发布 `v0.2.0`**）：
   - `9785b5e`：`Refine menu bar popover and two-tab settings UI`
   - `ba09833`：`Polish settings UI with vertical magnetic wheel, monochrome and Liquid Glass themes`
-  - `7f2240c`：`Merge main (notch-adjust) and add notch rest shortcut toggle to settings UI`（已 fast-forward 合并进本地 `main`）。
+  - `7f2240c`：`Merge main (notch-adjust) and add notch rest shortcut toggle to settings UI`
+  - `854f738`：`Prepare v0.2.0 README and Info.plist`（版本标签 `v0.2.0` 指向此提交）
 - **合并与改动要点**：
   - [main.swift](../Sources/RestEye/main.swift)：完整保留 `main` 的新版圆润 `CatOutline` / `CatView` 瞳孔跟随、`ReminderModel.showNotchShortcuts` 及同步订阅，同时保留 `settings-ui` 的极简双主题菜单栏弹窗、移除结束提示音、提醒间隔 5 分钟精细持久化与透明标题栏设置窗口（`548 × 655`）。
   - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：双标签页（「提醒与休息」/「外观与场景」）、纯黑白与 macOS 26 原生液态玻璃双外观、竖向磁吸滚轮（含触控板震动与 5 分钟精细刻度）与原生下拉双交互；在「展示与小猫」中新增固定占位的「刘海展开时显示休息快捷按钮」开关（切到菜单栏时置灰不跳动）。
+  - [README.md](../README.md) 与 [RestEye-Info.plist](../Support/RestEye-Info.plist)：更新 `v0.2.0` 下载链接、功能描述与版本号 `0.2.0`。
 - **验证结果**：
-  - **编译与自动检查**：`swift build`（Debug）、`swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
-  - **实际安装启动**：已构建并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`），实机运行正常，未影响正式版 `Rest Eye.app`。
-  - **用户体验验收**：用户已完成实机验收并授权合并到本地 `main`。
+  - **编译与自动检查**：通用架构 `swift build -c release --arch arm64 --arch x86_64` 通过（`file` 校验包含 `arm64` + `x86_64`）；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
+  - **发布包与下载校验**：已构建并 ad-hoc 签名 `Releases/v0.2.0/Rest Eye.app`、`RestEye-0.2.0-macOS.dmg`（SHA-256 `93a3862a…`）与 `RestEye-0.2.0-macOS.zip`（SHA-256 `7402dacf…`），匿名下载 SHA-256 校验全部一致。
+  - **用户体验验收**：用户已完成实机验收并授权合并与发布 `v0.2.0`。
 - **下一步**：
-  1. 待确认 `README.md` 更新内容、`Support/RestEye-Info.plist` 版本号（建议 `v0.2.0`）以及推送/发布 Release 授权后再执行发布。
+  1. 后续新任务（如角色迭代、功能整理或官网上线）从最新 `main` 另开任务分支。
