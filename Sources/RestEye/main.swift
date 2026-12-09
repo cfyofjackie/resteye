@@ -8,12 +8,12 @@ struct CatOutline: Shape {
         var p = Path()
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
         p.move(to: pt(0.50, 0.95))
-        p.addCurve(to: pt(0.06, 0.66), control1: pt(0.23, 0.95), control2: pt(0.02, 0.91))
-        p.addCurve(to: pt(0.26, 0.08), control1: pt(0.04, 0.49), control2: pt(0.16, 0.07))
-        p.addCurve(to: pt(0.50, 0.20), control1: pt(0.37, 0.02), control2: pt(0.40, 0.20))
-        p.addCurve(to: pt(0.74, 0.08), control1: pt(0.60, 0.20), control2: pt(0.63, 0.02))
-        p.addCurve(to: pt(0.94, 0.66), control1: pt(0.84, 0.07), control2: pt(0.96, 0.49))
-        p.addCurve(to: pt(0.50, 0.95), control1: pt(0.98, 0.91), control2: pt(0.77, 0.95))
+        p.addCurve(to: pt(0.045, 0.67), control1: pt(0.20, 0.95), control2: pt(0.045, 0.88))
+        p.addCurve(to: pt(0.25, 0.07), control1: pt(0.045, 0.48), control2: pt(0.14, 0.07))
+        p.addCurve(to: pt(0.50, 0.20), control1: pt(0.35, 0.07), control2: pt(0.41, 0.20))
+        p.addCurve(to: pt(0.75, 0.07), control1: pt(0.59, 0.20), control2: pt(0.65, 0.07))
+        p.addCurve(to: pt(0.955, 0.67), control1: pt(0.86, 0.07), control2: pt(0.955, 0.48))
+        p.addCurve(to: pt(0.50, 0.95), control1: pt(0.955, 0.88), control2: pt(0.80, 0.95))
         p.closeSubpath()
         return p
     }
@@ -31,8 +31,8 @@ struct Face: Shape {
         var p = Path()
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
         for offset: CGFloat in showsEyes ? [0, 0.27] : [] {
-            p.move(to: pt(0.29 + offset, 0.58))
-            p.addCurve(to: pt(0.46 + offset, 0.58), control1: pt(0.33 + offset, 0.58 - 0.11 * smile), control2: pt(0.42 + offset, 0.58 - 0.11 * smile))
+            p.move(to: pt(0.28 + offset, 0.58))
+            p.addCurve(to: pt(0.45 + offset, 0.58), control1: pt(0.32 + offset, 0.58 - 0.11 * smile), control2: pt(0.41 + offset, 0.58 - 0.11 * smile))
         }
         for (a,b,c,d) in [(0.15,0.55,0.21,0.58),(0.15,0.67,0.21,0.64),(0.79,0.58,0.85,0.55),(0.79,0.64,0.85,0.67)] as [(CGFloat,CGFloat,CGFloat,CGFloat)] {
             if showsWhiskers { p.move(to: pt(a,b)); p.addLine(to: pt(c,d)) }
@@ -46,6 +46,7 @@ struct CatView: View, Animatable {
     var eyeOpen: CGFloat = 0
     var gaze: CGFloat = 0
     var smile: CGFloat = 1
+    var pointerOffset: CGSize?
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
         get { .init(eyeOpen, .init(gaze, smile)) }
         set { eyeOpen = newValue.first; gaze = newValue.second.first; smile = newValue.second.second }
@@ -61,12 +62,11 @@ struct CatView: View, Animatable {
                 Face(showsEyes: false).stroke(Color(red: 0.12, green: 0.11, blue: 0.09), style: StrokeStyle(lineWidth: max(1.5, geo.size.width * 0.032), lineCap: .round, lineJoin: .round))
                 Face(showsWhiskers: false, smile: smile).stroke(Color(red: 0.12, green: 0.11, blue: 0.09), style: StrokeStyle(lineWidth: max(1.5, geo.size.width * 0.032), lineCap: .round))
                     .opacity(Double(1 - min(1, max(0, (eyeOpen - 0.06) / 0.08))))
-                ForEach([0.375, 0.645], id: \.self) { x in
+                ForEach([0.365, 0.635], id: \.self) { x in
                     ZStack {
                         Ellipse().fill(.white)
-                        Ellipse().fill(Color(white: 0.1))
-                            .frame(width: geo.size.width * 0.075, height: geo.size.height * 0.13)
-                            .offset(x: gaze * geo.size.width)
+                        MascotPupil(color: Color(white: 0.1), mascotSize: geo.size,
+                                    gaze: gaze, pointerOffset: pointerOffset)
                     }
                     .frame(width: geo.size.width * 0.17, height: geo.size.height * 0.24)
                     .clipShape(CatEyeOpening(openness: eyeOpen, smile: smile))
@@ -128,6 +128,9 @@ struct CatView: View, Animatable {
     }
     @Published var hoverEnabled = UserDefaults.standard.object(forKey: "hoverEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hoverEnabled, forKey: "hoverEnabled") }
+    }
+    @Published var showNotchShortcuts = UserDefaults.standard.bool(forKey: "showNotchShortcuts") {
+        didSet { UserDefaults.standard.set(showNotchShortcuts, forKey: "showNotchShortcuts") }
     }
     @Published var animationStyle = 0 {
         didSet { UserDefaults.standard.set(animationStyle, forKey: "animationStyle") }
@@ -430,7 +433,7 @@ struct ReminderView: View {
     private var localClickMonitor: Any?
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
-    private var mascotObservers = Set<AnyCancellable>()
+    private var modelObservers = Set<AnyCancellable>()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         if let button = statusItem.button {
@@ -446,7 +449,10 @@ struct ReminderView: View {
                 guard let self else { return }
                 self.animationGeneration += 1
                 self.statusItem.button?.image = self.mascotImage(eyeHeight: 2)
-            }.store(in: &mascotObservers)
+            }.store(in: &modelObservers)
+        model.$showNotchShortcuts
+            .sink { [weak self] visible in self?.notchExperiment.showNotchShortcuts = visible }
+            .store(in: &modelObservers)
         animationTimer = Timer.scheduledTimer(withTimeInterval: 9, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.animateCat() }
         }
@@ -702,7 +708,7 @@ struct ReminderView: View {
         popover.performClose(nil)
         if settingsWindow == nil {
             let window = RestSettingsWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 548, height: 615),
+                contentRect: NSRect(x: 0, y: 0, width: 548, height: 655),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false

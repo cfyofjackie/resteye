@@ -189,7 +189,7 @@ struct RestSettingsView: View {
                 .background(footerBackground)
             }
         }
-        .frame(width: 548, height: 615)
+        .frame(width: 548, height: 655)
     }
 
     // MARK: - Surfaces
@@ -520,6 +520,16 @@ struct RestSettingsView: View {
             ) {
                 SettingsToggle(isOn: $model.hoverEnabled, isGlass: isGlass)
                     .disabled(isIsolatedTest)
+            }
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow(
+                "刘海展开时显示休息快捷按钮",
+                dimmed: model.placement != .notch
+            ) {
+                SettingsToggle(isOn: $model.showNotchShortcuts, isGlass: isGlass)
+                    .disabled(model.placement != .notch)
             }
 
             SettingsCardDivider(isGlass: isGlass)

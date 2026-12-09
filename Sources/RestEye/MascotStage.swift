@@ -16,6 +16,8 @@ private struct MascotMotionRequest: Equatable {
 // This view stays mounted across all content phases. The actor changes its pose
 // and placement without being replaced by a freshly initialized character.
 struct MascotStage: View {
+    static let companionViewportHeight: CGFloat = 126
+
     @ObservedObject var playback: NotchPlayback
     @ObservedObject var motion: MascotMotion
     let shaded: Bool
@@ -23,6 +25,7 @@ struct MascotStage: View {
     var mascot: MascotKind = .cat
     var dogInk: DogInk = .monochrome
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var pointerGaze: CGSize?
 
     private var visualScale: CGFloat {
         switch mascot {
@@ -35,7 +38,7 @@ struct MascotStage: View {
     private var cue: MascotCue {
         if playback.sleeping { return .sleeping }
         if playback.blinkPrompt { return .blinking }
-        if !playback.restMode { return .greeting }
+        if !playback.restMode { return playback.menuBar ? .greeting : .notchGreeting }
         switch playback.session.phase {
         case .invitation, .preparing: return .preparing
         case .lookingAway: return .lookingAway
@@ -48,7 +51,9 @@ struct MascotStage: View {
 
     private var layout: MascotStageLayout {
         if playback.blinkPrompt { return .init(y: 25, size: 60) }
-        if !playback.restMode { return .init(y: 26, size: 60) }
+        if !playback.restMode {
+            return playback.showsShortcuts ? .init(y: 26, size: 60) : .init(y: 59, size: 108)
+        }
         switch playback.session.phase {
         case .preparing: return .init(x: 48, y: 76.5, size: 46)
         case .invitation, .lookingAway: return .init(x: 49, y: 56, size: 60, window: true)
@@ -66,23 +71,16 @@ struct MascotStage: View {
         case .blinking: return "\(mascot.title)示范轻柔眨眼"
         case .lookingAway: return "\(mascot.title)望向远处"
         case .finished: return "\(mascot.title)睁眼，轻轻点头"
-        case .greeting, .preparing: return "\(mascot.title)陪你休息"
+        case .greeting, .notchGreeting, .preparing: return "\(mascot.title)陪你休息"
         }
     }
 
     var body: some View {
         let layout = layout
         let pose = motion.pose
+        let gaze = cue == .notchGreeting ? pointerGaze : nil
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.66, green: 0.82, blue: 0.87))
-                .frame(width: 116, height: 66)
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(Color(red: 1, green: 0.91, blue: 0.58))
-                        .frame(width: 15, height: 15).padding(10)
-                }
-                .overlay { Rectangle().fill(.white.opacity(0.8)).frame(width: 3) }
-                .overlay { Rectangle().fill(.white.opacity(0.8)).frame(height: 3) }
-                .overlay { RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.7), lineWidth: 3) }
+            NotchWindowScene(active: layout.window, reduced: reduced)
                 .position(x: width / 2 - 14, y: 41)
                 .opacity(layout.window ? 1 : 0)
                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: layout.window)
@@ -93,12 +91,16 @@ struct MascotStage: View {
                 .opacity(layout.arrow ? 1 : 0)
                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: layout.arrow)
 
-            ChosenMascot(kind: mascot, ink: dogInk, shaded: shaded, eyeOpen: pose.eyeOpen, gaze: pose.gaze, smile: pose.smile, forceDarkSurface: true)
+            ChosenMascot(kind: mascot, ink: dogInk, shaded: shaded,
+                         eyeOpen: gaze == nil ? pose.eyeOpen : 1, gaze: gaze == nil ? pose.gaze : 0,
+                         smile: pose.smile, forceDarkSurface: true,
+                         pointerOffset: gaze)
                 // Keep the drawing's GeometryReader and every facial layer at a
-                // constant size. Move/scale the composed actor, never its bounds.
-                .frame(width: 84, height: 70)
+                // high-resolution constant canvas (144x120) so 108pt and scaled
+                // mascots never upscale a smaller offscreen bitmap.
+                .frame(width: 144, height: 120)
                 .compositingGroup()
-                .scaleEffect(x: layout.size / 84 * pose.scaleX * visualScale, y: layout.size / 84 * pose.scaleY * visualScale)
+                .scaleEffect(x: layout.size / 144 * pose.scaleX * visualScale, y: layout.size / 144 * pose.scaleY * visualScale)
                 .rotationEffect(.degrees(pose.tilt))
                 .position(x: width / 2 + layout.x, y: layout.y + pose.lift * layout.size / 78)
                 .animation(reduced ? nil : .easeInOut(duration: 0.34), value: layout)
@@ -108,12 +110,35 @@ struct MascotStage: View {
         .frame(width: width, height: 164, alignment: .top)
         .clipped()
         .mask(alignment: .top) {
-            Rectangle().frame(height: playback.blinkPrompt ? 50 : (playback.restMode ? 164 : 52))
+            Rectangle().frame(height: stageMaskHeight)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
         .task(id: MascotMotionRequest(cue: cue, reduced: reduced)) {
-            await motion.play(cue, reduced: reduced)
+            let currentCue = cue
+            pointerGaze = nil
+            await motion.play(currentCue, reduced: reduced)
+            guard currentCue == .notchGreeting, let sample = playback.pointerSample else { return }
+            guard !Task.isCancelled else { return }
+            // The greeting ends centered and awake so tracking can take over immediately.
+            pointerGaze = .zero
+            var follow = NotchGazeMotion()
+            let clock = NotchGazeFrameClock(window: playback.gazeWindow)
+            defer { clock.stop() }
+            for await frame in clock.frames {
+                guard !Task.isCancelled, cue == .notchGreeting else { break }
+                let companion = self.layout
+                // The eyes are drawn 5% below the center of the 84×70 mascot canvas.
+                let pointer = sample(companion.y + companion.size / 24 * visualScale)
+                follow.update(pointer: pointer, at: frame)
+                if pointerGaze != follow.pupils { pointerGaze = follow.pupils }
+            }
         }
+    }
+
+    private var stageMaskHeight: CGFloat {
+        if playback.blinkPrompt { return 50 }
+        if playback.restMode { return 164 }
+        return playback.showsShortcuts ? 52 : Self.companionViewportHeight
     }
 }

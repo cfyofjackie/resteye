@@ -23,6 +23,14 @@ import SwiftUI
             precondition(final.scaleX == 1 && final.scaleY == 1, "Every intent must clear a previous stretch")
         }
 
+        let shortGreeting = MascotMotionTemplate.frames(for: .notchGreeting)
+        let shortDuration = shortGreeting.reduce(0.0) { $0 + $1.duration + $1.hold }
+        precondition((2.5...2.6).contains(shortDuration))
+        precondition(shortGreeting.compactMap(\.change.gaze) == [0, 0.025, -0.025, 0])
+        let handoff = shortGreeting.reduce(MascotPose()) { $0.applying($1.change) }
+        precondition(handoff == MascotMotionTemplate.restingPose(for: .notchGreeting),
+                     "The greeting must hand off with centered, open eyes and no head tilt")
+
         // Partial updates keep unrelated pose channels instead of resetting the actor.
         let prior = MascotPose(eyeOpen: 1, gaze: -0.025, tilt: -3)
         let closing = prior.applying(.init(eyeOpen: 0))

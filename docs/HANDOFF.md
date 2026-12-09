@@ -5,7 +5,7 @@
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
 - [v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0) 指向 `2aa46c5`，安装附件有 DMG 和 ZIP。已验证匿名下载及 DMG 文件一致性。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
-- 刘海快捷按钮开关的旧试验在原开发仓库的 `feat/notch-shortcuts`。它可供讨论和移植时参考，目前还没有进入公开主线。
+- 刘海快捷按钮开关的旧试验在原开发仓库的 `feat/notch-shortcuts`。它可供讨论和移植时参考，目前已通过 `notch-adjust` 进入公开主线。
 
 ## Orca 新会话
 
@@ -22,27 +22,31 @@
 
 ## 最近交接
 
-### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化）
+### `cfyofjackie/feat/notch-adjust`（刘海展开区专项更新）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-notch-adjust`（已先 fast-forward 对齐本地 `main` `7e992d8`）。
+- **代码提交**（**已合并到本地 `main` `5622eb7`，尚未推送远程**）：
+  1. `c7209f1` — `Make notch rest shortcuts optional and enlarge idle companion`：刘海日常展开默认隐藏 5 个快捷按钮，设置中可开启并持久化，隐藏按钮时角色为 108pt 布局。
+  2. `efa760d` — `Add notch pupil tracking with 2.55s greeting and idle return`：固定眼区画布 `MascotPupil.swift`、2.55 秒 `.notchGreeting`、二维瞳孔跟随、鼠标停下停留 1 秒回中、移出回正与高刷显示同步。
+  3. `39cda43` — `Refine notch copy rotation, time-adaptive window, and eye symmetry`：轮换文案 `NotchCopyDeck.swift`、随本机时段切换风景窗 `NotchWindowScene.swift`、三只角色眼中心与闭眼弧线对称居中。
+  4. `15e99f5` — `Sharpen 108pt mascot rendering and smooth cat outline`：`MascotStage` 离屏绘制基准画布提升到 `144×120`；平滑 `CatOutline` 轮廓。
+  5. `c71e62d` — `Avoid flashing looking-away invitation when ending rest early`：修复提前结束休息时闪现望远邀请与窗户界面的问题。
+  6. `5d829c3` — `Transition to finished state when ending rest early`：新增 `EyeRestSession.finishEarly()`，提前结束平滑过渡到 `.finished` 结束动画与轮换文案。
+
+### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化，已同步最新 `main`）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`
-- **代码提交**（**均仅本地提交，未推送远程、未合并到 `main`**）：
-  - `9785b5e`：`Refine menu bar popover and two-tab settings UI`（初版极简菜单栏与双标签页设置页）
-  - `ba09833`：`Polish settings UI with vertical magnetic wheel, monochrome and Liquid Glass themes`（最终验收版 UI 迭代）
-- **改动范围**：
-  - [main.swift](../Sources/RestEye/main.swift)：
-    - 极简菜单栏弹窗：`暂停提醒`（+ 全屏时动态显示的 `本次全屏暂停提醒`）与 `打开设置…` 归为一组，分隔线下方单独放 `退出` 防误触；支持纯黑白与 macOS 26 原生 Liquid Glass 两种表面，修复未悬停行的玻璃残影。
-    - 按用户要求移除「休息结束时轻声提示」功能（`endSoundEnabled`、`restEndSound`）与对应 UI。
-    - `ReminderModel` 持久化放宽 `interval` 校验到 `10～60` 分钟每 `5` 分钟一档；设置窗口启用透明标题栏 + `fullSizeContentView`（`548 × 615`）。
-  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：
-    - 弃用基于 `NSTableView` 的 `Form(.grouped)`，改用轻量纯 SwiftUI 分组卡片与独立倒计时头，消除顶部双标签切换滞后感。
-    - 保留「纯黑白」与 Apple 原生「液态玻璃」（`#available(macOS 26.0, *)` `NSGlassEffectView` / `.glassEffect` / `.buttonStyle(.glass)`，旧系统优雅回退）双外观切换，并修复液态玻璃顶部标签选中态遮字问题。
-    - 保留「磁吸滚轮」与「原生下拉」（AppKit `NSMenu`，去蓝箭头）双交互切换：入口胶囊固定 `100pt` 宽度并改用迷你滚轮刻度线指示符；磁吸滚轮采用收窄的竖向弹出滚筒（`112–116pt`、无底部文字栏），支持双指上下滑/拖动/点选及 MacBook Force Touch 触控板原生 `.alignment` 震动反馈；「提醒间隔」主刻度标 `10/20/30/45/60`，中间 `15/25/35/40/50/55` 隐藏短刻度可磁吸卡位。
-    - 「离屏长休息」拆为上下两行对齐；「角色样式」固定行高防止切换角色时上下跳动；保留「菜单栏小猫动作」，移除「试一下」测试卡片。
-  - 未改动核心计时引擎、提醒规则与屏幕监听逻辑，未覆盖或重启正式版 `Rest Eye.app`。
+- **代码提交**（**均仅本地提交，未推送远程、未合并回 `main`**）：
+  - `9785b5e`：`Refine menu bar popover and two-tab settings UI`
+  - `ba09833`：`Polish settings UI with vertical magnetic wheel, monochrome and Liquid Glass themes`
+  - 本次合并提交：同步最新本地 `main`（`5622eb7`，含 `notch-adjust` 全部刘海更新），并在新版设置页接入「刘海展开时显示休息快捷按钮」开关。
+- **合并与改动要点**：
+  - [main.swift](../Sources/RestEye/main.swift)：完整保留 `main` 的新版圆润 `CatOutline` / `CatView` 瞳孔跟随、`ReminderModel.showNotchShortcuts` 及同步订阅，同时保留 `settings-ui` 的极简双主题菜单栏弹窗、移除结束提示音、提醒间隔 5 分钟精细持久化与透明标题栏设置窗口（`548 × 655`）。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：在「外观与场景」→「展示与小猫」中「鼠标移到刘海时展开」正下方新增「**刘海展开时显示休息快捷按钮**」开关（采用方案 A：固定行高占位，切到「菜单栏」位置时自动置灰禁用，切换位置零上下跳动；适配纯黑白与液态玻璃双主题）。
 - **验证结果**：
-  - **编译与自动检查**：`swift build`（Debug）、`swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks` 全部 `PASS`。
-  - **实际安装启动**：已打包并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`，`.gitignore` 已忽略），冒烟启动无 `stderr` 报错，且经用户双击实机运行验证。
-  - **用户体验验收**：用户已完成本阶段实机验收并认可当前 UI 效果。
-- **待验收项与下一步**：
-  1. 当前分支已本地提交，暂不合并到 `main`、暂不推送远程。
-  2. 待后续功能梳理（如「离屏长休息」「记得眨眨眼」去留、滚轮参考图视觉精修，以及是否将顶部临时外观/交互切换开关整理进正式设置项）完成后，再继续迭代或按授权合并发布。
+  - **编译与自动检查**：`swift build`（Debug）、`swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
+  - **实际安装启动**：已重新构建并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`，`.gitignore` 已忽略），同时包含最新刘海效果、新版设置/菜单栏 UI 与刘海快捷按钮开关，冒烟启动无 `stderr` 报错，未影响正式版 `Rest Eye.app`。
+  - **用户体验验收**：待用户双击最新 `Rest Eye Beta.app` 联合验收刘海新特性与设置页新开关。
+- **下一步**：
+  1. 实机验收刘海快捷按钮开关与最新刘海展开效果、设置页布局与窗口高度。
+  2. 验收通过后，再按用户授权决定是否合并回 `main`、推送远程或打包正式版。

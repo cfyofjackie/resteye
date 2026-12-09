@@ -34,7 +34,6 @@ struct NotchMetrics {
     var closedWidth: CGFloat { width + 12 } // Room for the concave shoulders.
     var openWidth: CGFloat { max(300, closedWidth + 48) }
     var openHeight: CGFloat { height + 194 }
-    var companionHeight: CGFloat { height + 164 }
     var canvasSize: CGSize { CGSize(width: openWidth + 24, height: openHeight + 20) }
 }
 
@@ -48,11 +47,27 @@ struct NotchMetrics {
     @Published var session = EyeRestSession()
     @Published var configuredDuration = 20
     @Published var menuBar = false
+    @Published var showNotchShortcuts = false
+    @Published var idlePrompt = NotchCopyDeck.idlePrompts[0]
+    @Published var finishedPrompt = NotchCopyDeck.finishedPrompts[0]
+    @Published var blinkCopy = NotchCopyDeck.blinkPrompts[0]
+
+    var showsShortcuts: Bool { menuBar || showNotchShortcuts }
+
+    func expandedHeight(for metrics: NotchMetrics) -> CGFloat {
+        if blinkPrompt { return metrics.height + 154 }
+        if restMode { return metrics.openHeight }
+        return metrics.height + 164
+    }
+
+    weak var gazeWindow: NSWindow?
+    var pointerSample: ((CGFloat) -> NotchGazeMotion.PointerSample?)?
     var durationProvider: () -> Int = { 20 }
     var longBreakDurationProvider: () -> Int = { 300 }
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
     var onStart: (() -> Void)?
     var onLater: (() -> Void)?
+    var onFinishEarly: (() -> Void)?
     var onClose: (() -> Void)?
     func start(blinking: Bool = false) {
         session.start(blinking: blinking, duration: durationProvider())
@@ -74,14 +89,15 @@ struct NotchMetrics {
 }
 
 struct BlinkReminderView: View {
+    let copy: NotchCopyPair
     var close: () -> Void
     var body: some View {
         VStack(spacing: 6) {
             Color.clear.frame(width: 60, height: 50)
-            Text("记得眨眨眼").font(.system(size: 14, weight: .medium))
-            Text("自然地闭合、睁开，放松一下")
+            Text(copy.title).font(.system(size: 14, weight: .medium))
+            Text(copy.subtitle)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-            Button("知道了", action: close).buttonStyle(RestActionStyle())
+            Button(copy.action, action: close).buttonStyle(RestActionStyle())
         }.foregroundStyle(.white)
     }
 }
@@ -109,7 +125,7 @@ struct EyeRestContent: View {
                         .font(.system(size: 88, weight: .medium, design: .rounded))
                         .monospacedDigit().frame(width: 82, height: 106).offset(x: -30)
                         .accessibilityLabel("准备倒计时，\(playback.session.remaining)")
-                    Button("稍后提醒") { playback.session.cancel(); playback.onLater?() }
+                    Button("稍后提醒") { playback.onLater?() }
                 }
                 .frame(height: 164)
                 .transition(.opacity)
@@ -125,34 +141,34 @@ struct EyeRestContent: View {
                     Button("开始 \(playback.configuredDuration) 秒") { playback.start() }
                 }
             case .lookingAway:
-                Text(playback.session.activity == .combined ? "1/2 · 先看看真实的远处" : "现在看看真实的远处").font(.system(size: 14, weight: .medium))
+                Text(playback.session.activity == .combined ? "1/2 · 先看看真实的远处" : "看看真实的远处").font(.system(size: 14, weight: .medium))
                 Text(playback.session.activity == .combined
                      ? "\(playback.session.remaining) 秒 · 接着闭眼 10 秒"
                      : "\(playback.session.remaining) 秒 · 不用盯着这里")
-                    .font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                    .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
+                Button("结束计时") { playback.onFinishEarly?() }
             case .closedEyes:
                 Text(playback.session.activity == .combined ? "2/2 · 现在轻轻闭眼" : "轻轻闭眼，小憩一会儿").font(.system(size: 14, weight: .medium))
                 Text("\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                Button("结束这次计时") { playback.onFinishEarly?() }
             case .awayFromScreen:
                 Text("离开屏幕，走动一下").font(.system(size: 14, weight: .medium))
                 Text(String(format: "%02d:%02d · 不用在这里等", playback.session.remaining / 60, playback.session.remaining % 60))
                     .font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                Button("结束这次计时") { playback.onFinishEarly?() }
             case .preparing:
                 EmptyView()
             case .blinking:
                 Text("自然眨眨眼，放松一下").font(.system(size: 14, weight: .medium))
                 Text("轻轻闭合、睁开，不用用力")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                Button("结束示范") { playback.session.cancel(); playback.onClose?() }
+                Button("结束示范") { playback.onFinishEarly?() }
             case .finished:
-                Text("这次休息计时结束了").font(.system(size: 14, weight: .medium))
-                Text("还想休息的话，就再待一会儿")
+                Text(playback.finishedPrompt.title).font(.system(size: 14, weight: .medium))
+                Text(playback.finishedPrompt.subtitle)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                Button("收起来") { playback.onClose?() }
+                Button(playback.finishedPrompt.action) { playback.onClose?() }
             }
             }
         }
@@ -188,28 +204,30 @@ struct NotchExperimentView: View {
                                    bottomRadius: playback.expanded ? 22 : 12, floating: playback.menuBar)
         VStack(spacing: 4) {
             if playback.blinkPrompt {
-                BlinkReminderView(close: { playback.onClose?() })
+                BlinkReminderView(copy: playback.blinkCopy, close: { playback.onClose?() })
             } else if playback.restMode {
                 EyeRestContent(playback: playback, shaded: shaded)
             } else {
-                Color.clear.frame(width: 76, height: 52)
-                Text("给眼睛放个小假")
+                Color.clear.frame(width: 76, height: playback.showsShortcuts ? 52 : MascotStage.companionViewportHeight)
+                Text(playback.idlePrompt)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
-                HStack {
-                    Button("看窗外") {
-                        playback.session.cancel()
-                        playback.prepare(activity: .lookingAway)
-                        withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
-                        playback.onStart?()
-                    }
-                    Button("闭眼小憩") { playback.startActivity(.closedEyes) }
-                    Button("眨眨眼") { playback.start(blinking: true) }
-                }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
-                HStack {
-                    Button("组合休息") { playback.startActivity(.combined) }
-                    Button("离屏 \(playback.longBreakDurationProvider() / 60) 分钟") { playback.startActivity(.longBreak) }
-                }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                    .foregroundStyle(.white.opacity(0.78))
+                if playback.showsShortcuts {
+                    HStack {
+                        Button("看窗外") {
+                            playback.session.cancel()
+                            playback.prepare(activity: .lookingAway)
+                            withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
+                            playback.onStart?()
+                        }
+                        Button("闭眼小憩") { playback.startActivity(.closedEyes) }
+                        Button("眨眨眼") { playback.start(blinking: true) }
+                    }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                    HStack {
+                        Button("组合休息") { playback.startActivity(.combined) }
+                        Button("离屏 \(playback.longBreakDurationProvider() / 60) 分钟") { playback.startActivity(.longBreak) }
+                    }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                }
             }
         }
         .overlay(alignment: .top) {
@@ -221,7 +239,7 @@ struct NotchExperimentView: View {
         .opacity(playback.contentVisible ? 1 : 0)
         // The content does not reflow, and it cannot escape the moving black surface.
         .frame(width: playback.expanded || playback.menuBar ? metrics.openWidth : metrics.closedWidth,
-               height: playback.expanded || playback.menuBar ? (playback.restMode ? metrics.openHeight : (playback.blinkPrompt ? metrics.height + 154 : metrics.companionHeight)) : metrics.height,
+               height: playback.expanded || playback.menuBar ? playback.expandedHeight(for: metrics) : metrics.height,
                alignment: .top)
         .background(.black)
         .clipShape(surface)
@@ -233,7 +251,7 @@ struct NotchExperimentView: View {
 }
 
 @MainActor final class NotchExperiment {
-    var isRestRunning: Bool { playback?.session.running == true }
+    var isRestRunning: Bool { !requestedClose && !closing && playback?.session.running == true }
     private(set) var panel: NSPanel?
     private var task: Task<Void, Never>?
     private var hoverTimer: Timer?
@@ -243,10 +261,14 @@ struct NotchExperimentView: View {
     private var activeMetrics: NotchMetrics?
     private var requestedClose = false
     private var holdUntil = Date.distantPast
+    private var copyDeck = NotchCopyDeck()
     var onLater: (() -> Void)?
     var onRestComplete: (() -> Void)?
     private var contextMenuOpen = false
     var onOpenSettings: (() -> Void)?
+    var showNotchShortcuts = false {
+        didSet { playback?.showNotchShortcuts = showNotchShortcuts }
+    }
     var restDuration: () -> Int = { 20 }
     var restActivity: () -> EyeRestActivity = { .lookingAway }
     var longBreakDuration: () -> Int = { 300 }
@@ -375,13 +397,9 @@ struct NotchExperimentView: View {
         let trigger = menuBar ? (menuBarAnchor()?.0 ?? .zero) : notchTrigger
         let point = NSEvent.mouseLocation
         var region = trigger
-        if let panel = panel, panel.isVisible, !closing, let metrics = activeMetrics {
-            let height = playback?.restMode == true ? metrics.openHeight : (playback?.blinkPrompt == true ? metrics.height + 154 : metrics.companionHeight)
-            region = CGRect(x: panel.frame.midX - metrics.openWidth / 2,
-                            y: panel.frame.maxY - height, width: metrics.openWidth, height: height)
-            let local = CGPoint(x: point.x - region.minX, y: region.maxY - point.y)
-            let surface = NotchSurface(topRadius: 14, bottomRadius: 22, floating: menuBar)
-            panel.ignoresMouseEvents = !surface.path(in: CGRect(origin: .zero, size: region.size)).contains(local)
+        if let panel = panel, panel.isVisible, !closing, let metrics = activeMetrics, let playback = playback {
+            region = expandedRegion(in: panel, metrics: metrics, playback: playback)
+            panel.ignoresMouseEvents = !containsPointer(point, in: region, floating: menuBar)
         } else { panel?.ignoresMouseEvents = true }
         let inside = point.x >= region.minX - 4 && point.x <= region.maxX + 4 && point.y >= region.minY - 4 && point.y <= region.maxY
         let overTrigger = point.x >= trigger.minX && point.x <= trigger.maxX && point.y >= trigger.minY && point.y <= trigger.maxY
@@ -392,6 +410,37 @@ struct NotchExperimentView: View {
         }
         hoverGate.update(inside: enabled && (menuBar || hasNotch) && (inside || overTrigger), now: Date.timeIntervalSinceReferenceDate)
         if hoverGate.active && (panel == nil || panel?.isVisible == false) { show(shaded: shaded, preferredScreen: screen, fromHover: true) }
+    }
+
+    private func expandedRegion(in panel: NSPanel, metrics: NotchMetrics, playback: NotchPlayback) -> CGRect {
+        let height = playback.expandedHeight(for: metrics)
+        return CGRect(x: panel.frame.midX - metrics.openWidth / 2, y: panel.frame.maxY - height,
+                      width: metrics.openWidth, height: height)
+    }
+
+    private func containsPointer(_ point: CGPoint, in region: CGRect, floating: Bool) -> Bool {
+        let local = CGPoint(x: point.x - region.minX, y: region.maxY - point.y)
+        let surface = NotchSurface(topRadius: 14, bottomRadius: 22, floating: floating)
+        return surface.path(in: CGRect(origin: .zero, size: region.size)).contains(local)
+    }
+
+    private func pointerSample(eyeCenterY: CGFloat) -> NotchGazeMotion.PointerSample? {
+        guard !closing, !contextMenuOpen, let panel, panel.isVisible, let playback,
+              playback.expanded, playback.contentVisible, let metrics = activeMetrics else { return nil }
+        let region = expandedRegion(in: panel, metrics: metrics, playback: playback)
+        let point = NSEvent.mouseLocation
+        let top = region.maxY - metrics.height
+        guard point.y <= top, containsPointer(point, in: region, floating: false) else { return nil }
+        let dx = point.x - region.midX
+        // The drawing uses downward-positive coordinates and starts 8pt below the notch.
+        let dy = top - 8 - eyeCenterY - point.y
+        let travel = max(100, hypot(dx, dy))
+        let ux = dx / travel
+        let uy = dy / travel
+        // Ease diagonal reach slightly so the pupil keeps an even white rim in an elliptical sclera.
+        let diagonalRim = 1 - 0.12 * abs(ux * uy) * 2
+        let offset = CGSize(width: ux * 0.036 * diagonalRim, height: uy * 0.042 * diagonalRim)
+        return NotchGazeMotion.PointerSample(location: point, offset: offset)
     }
 
     func showBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
@@ -433,6 +482,12 @@ struct NotchExperimentView: View {
         panel.isReleasedWhenClosed = false
         let playback = NotchPlayback()
         playback.menuBar = placementProvider() == .menuBar
+        playback.showNotchShortcuts = showNotchShortcuts
+        playback.idlePrompt = copyDeck.nextIdle()
+        playback.blinkCopy = copyDeck.nextBlink()
+        playback.finishedPrompt = copyDeck.nextFinished()
+        playback.gazeWindow = panel
+        playback.pointerSample = { [weak self] eyeCenterY in self?.pointerSample(eyeCenterY: eyeCenterY) }
         playback.durationProvider = restDuration
         playback.longBreakDurationProvider = longBreakDuration
         playback.activityProvider = restActivity
@@ -442,6 +497,12 @@ struct NotchExperimentView: View {
         playback.blinkPrompt = blinkReminder
         playback.onStart = { [weak self] in self?.holdUntil = Date().addingTimeInterval(12) }
         playback.onLater = { [weak self] in self?.onLater?(); self?.requestedClose = true }
+        playback.onFinishEarly = { [weak self] in
+            guard let self, let playback = self.playback else { return }
+            playback.finishedPrompt = self.copyDeck.nextFinished()
+            playback.session.finishEarly()
+            self.holdUntil = Date().addingTimeInterval(3)
+        }
         playback.onClose = { [weak self] in self?.requestedClose = true }
         self.playback = playback
         requestedClose = false
@@ -464,7 +525,7 @@ struct NotchExperimentView: View {
             do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
             withAnimation(.easeOut(duration: reduced ? 0.12 : 0.20)) { playback.contentVisible = true }
             while !self.requestedClose && (Date() < self.holdUntil || (self.hoverGate.active && !playback.blinkPrompt) || playback.session.running || self.contextMenuOpen) {
-                guard self.canPresent() else { playback.session.cancel(); break }
+                guard self.canPresent() else { break }
                 if !playback.session.running, playback.configuredDuration != self.restDuration() {
                     playback.configuredDuration = self.restDuration()
                 }
@@ -472,8 +533,10 @@ struct NotchExperimentView: View {
                 let oldPhase = next.phase
                 let oldRemaining = next.remaining
                 let completedRest = next.tick()
+                guard !self.requestedClose else { break }
                 if next.phase != oldPhase || next.remaining != oldRemaining { playback.session = next }
                 if oldPhase != next.phase, next.phase == .finished {
+                    playback.finishedPrompt = self.copyDeck.nextFinished()
                     self.holdUntil = Date().addingTimeInterval(3)
                     if completedRest { self.onRestComplete?() }
                 }
