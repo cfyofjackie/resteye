@@ -64,7 +64,7 @@ struct DogView: View, Animatable {
                     Face(showsWhiskers: false, smile: smile)
                         .stroke(color, style: StrokeStyle(lineWidth: max(1.5, w * 0.032), lineCap: .round))
                         .opacity(Double(1 - min(1, max(0, (eyeOpen - 0.06) / 0.08))))
-                    ForEach([0.375, 0.645], id: \.self) { x in
+                    ForEach([0.365, 0.635], id: \.self) { x in
                         ZStack {
                             Ellipse().fill(.white)
                             MascotPupil(color: Color(white: 0.1), mascotSize: geo.size,

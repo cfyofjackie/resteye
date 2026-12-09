@@ -16,7 +16,7 @@ private struct MascotMotionRequest: Equatable {
 // This view stays mounted across all content phases. The actor changes its pose
 // and placement without being replaced by a freshly initialized character.
 struct MascotStage: View {
-    static let companionViewportHeight: CGFloat = 132
+    static let companionViewportHeight: CGFloat = 126
 
     @ObservedObject var playback: NotchPlayback
     @ObservedObject var motion: MascotMotion
@@ -52,7 +52,7 @@ struct MascotStage: View {
     private var layout: MascotStageLayout {
         if playback.blinkPrompt { return .init(y: 25, size: 60) }
         if !playback.restMode {
-            return playback.showsShortcuts ? .init(y: 26, size: 60) : .init(y: 62, size: 108)
+            return playback.showsShortcuts ? .init(y: 26, size: 60) : .init(y: 59, size: 108)
         }
         switch playback.session.phase {
         case .preparing: return .init(x: 48, y: 76.5, size: 46)
@@ -80,15 +80,7 @@ struct MascotStage: View {
         let pose = motion.pose
         let gaze = cue == .notchGreeting ? pointerGaze : nil
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.66, green: 0.82, blue: 0.87))
-                .frame(width: 116, height: 66)
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(Color(red: 1, green: 0.91, blue: 0.58))
-                        .frame(width: 15, height: 15).padding(10)
-                }
-                .overlay { Rectangle().fill(.white.opacity(0.8)).frame(width: 3) }
-                .overlay { Rectangle().fill(.white.opacity(0.8)).frame(height: 3) }
-                .overlay { RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.7), lineWidth: 3) }
+            NotchWindowScene(active: layout.window, reduced: reduced)
                 .position(x: width / 2 - 14, y: 41)
                 .opacity(layout.window ? 1 : 0)
                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: layout.window)

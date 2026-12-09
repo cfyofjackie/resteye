@@ -31,8 +31,8 @@ struct Face: Shape {
         var p = Path()
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * r.width, y: r.minY + y * r.height) }
         for offset: CGFloat in showsEyes ? [0, 0.27] : [] {
-            p.move(to: pt(0.29 + offset, 0.58))
-            p.addCurve(to: pt(0.46 + offset, 0.58), control1: pt(0.33 + offset, 0.58 - 0.11 * smile), control2: pt(0.42 + offset, 0.58 - 0.11 * smile))
+            p.move(to: pt(0.28 + offset, 0.58))
+            p.addCurve(to: pt(0.45 + offset, 0.58), control1: pt(0.32 + offset, 0.58 - 0.11 * smile), control2: pt(0.41 + offset, 0.58 - 0.11 * smile))
         }
         for (a,b,c,d) in [(0.15,0.55,0.21,0.58),(0.15,0.67,0.21,0.64),(0.79,0.58,0.85,0.55),(0.79,0.64,0.85,0.67)] as [(CGFloat,CGFloat,CGFloat,CGFloat)] {
             if showsWhiskers { p.move(to: pt(a,b)); p.addLine(to: pt(c,d)) }
@@ -62,7 +62,7 @@ struct CatView: View, Animatable {
                 Face(showsEyes: false).stroke(Color(red: 0.12, green: 0.11, blue: 0.09), style: StrokeStyle(lineWidth: max(1.5, geo.size.width * 0.032), lineCap: .round, lineJoin: .round))
                 Face(showsWhiskers: false, smile: smile).stroke(Color(red: 0.12, green: 0.11, blue: 0.09), style: StrokeStyle(lineWidth: max(1.5, geo.size.width * 0.032), lineCap: .round))
                     .opacity(Double(1 - min(1, max(0, (eyeOpen - 0.06) / 0.08))))
-                ForEach([0.375, 0.645], id: \.self) { x in
+                ForEach([0.365, 0.635], id: \.self) { x in
                     ZStack {
                         Ellipse().fill(.white)
                         MascotPupil(color: Color(white: 0.1), mascotSize: geo.size,

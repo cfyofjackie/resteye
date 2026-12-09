@@ -48,6 +48,9 @@ struct NotchMetrics {
     @Published var configuredDuration = 20
     @Published var menuBar = false
     @Published var showNotchShortcuts = false
+    @Published var idlePrompt = NotchCopyDeck.idlePrompts[0]
+    @Published var finishedPrompt = NotchCopyDeck.finishedPrompts[0]
+    @Published var blinkCopy = NotchCopyDeck.blinkPrompts[0]
 
     var showsShortcuts: Bool { menuBar || showNotchShortcuts }
 
@@ -85,14 +88,15 @@ struct NotchMetrics {
 }
 
 struct BlinkReminderView: View {
+    let copy: NotchCopyPair
     var close: () -> Void
     var body: some View {
         VStack(spacing: 6) {
             Color.clear.frame(width: 60, height: 50)
-            Text("记得眨眨眼").font(.system(size: 14, weight: .medium))
-            Text("自然地闭合、睁开，放松一下")
+            Text(copy.title).font(.system(size: 14, weight: .medium))
+            Text(copy.subtitle)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-            Button("知道了", action: close).buttonStyle(RestActionStyle())
+            Button(copy.action, action: close).buttonStyle(RestActionStyle())
         }.foregroundStyle(.white)
     }
 }
@@ -136,12 +140,12 @@ struct EyeRestContent: View {
                     Button("开始 \(playback.configuredDuration) 秒") { playback.start() }
                 }
             case .lookingAway:
-                Text(playback.session.activity == .combined ? "1/2 · 先看看真实的远处" : "现在看看真实的远处").font(.system(size: 14, weight: .medium))
+                Text(playback.session.activity == .combined ? "1/2 · 先看看真实的远处" : "看看真实的远处").font(.system(size: 14, weight: .medium))
                 Text(playback.session.activity == .combined
                      ? "\(playback.session.remaining) 秒 · 接着闭眼 10 秒"
                      : "\(playback.session.remaining) 秒 · 不用盯着这里")
-                    .font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.session.cancel(); playback.onClose?() }
+                    .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
+                Button("结束计时") { playback.session.cancel(); playback.onClose?() }
             case .closedEyes:
                 Text(playback.session.activity == .combined ? "2/2 · 现在轻轻闭眼" : "轻轻闭眼，小憩一会儿").font(.system(size: 14, weight: .medium))
                 Text("\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
@@ -160,10 +164,10 @@ struct EyeRestContent: View {
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
                 Button("结束示范") { playback.session.cancel(); playback.onClose?() }
             case .finished:
-                Text("这次休息计时结束了").font(.system(size: 14, weight: .medium))
-                Text("还想休息的话，就再待一会儿")
+                Text(playback.finishedPrompt.title).font(.system(size: 14, weight: .medium))
+                Text(playback.finishedPrompt.subtitle)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                Button("收起来") { playback.onClose?() }
+                Button(playback.finishedPrompt.action) { playback.onClose?() }
             }
             }
         }
@@ -199,14 +203,14 @@ struct NotchExperimentView: View {
                                    bottomRadius: playback.expanded ? 22 : 12, floating: playback.menuBar)
         VStack(spacing: 4) {
             if playback.blinkPrompt {
-                BlinkReminderView(close: { playback.onClose?() })
+                BlinkReminderView(copy: playback.blinkCopy, close: { playback.onClose?() })
             } else if playback.restMode {
                 EyeRestContent(playback: playback, shaded: shaded)
             } else {
                 Color.clear.frame(width: 76, height: playback.showsShortcuts ? 52 : MascotStage.companionViewportHeight)
-                Text("给眼睛放个小假")
+                Text(playback.idlePrompt)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.78))
                 if playback.showsShortcuts {
                     HStack {
                         Button("看窗外") {
@@ -256,6 +260,7 @@ struct NotchExperimentView: View {
     private var activeMetrics: NotchMetrics?
     private var requestedClose = false
     private var holdUntil = Date.distantPast
+    private var copyDeck = NotchCopyDeck()
     var onLater: (() -> Void)?
     var onRestComplete: (() -> Void)?
     private var contextMenuOpen = false
@@ -429,7 +434,11 @@ struct NotchExperimentView: View {
         // The drawing uses downward-positive coordinates and starts 8pt below the notch.
         let dy = top - 8 - eyeCenterY - point.y
         let travel = max(100, hypot(dx, dy))
-        let offset = CGSize(width: dx / travel * 0.036, height: dy / travel * 0.042)
+        let ux = dx / travel
+        let uy = dy / travel
+        // Ease diagonal reach slightly so the pupil keeps an even white rim in an elliptical sclera.
+        let diagonalRim = 1 - 0.12 * abs(ux * uy) * 2
+        let offset = CGSize(width: ux * 0.036 * diagonalRim, height: uy * 0.042 * diagonalRim)
         return NotchGazeMotion.PointerSample(location: point, offset: offset)
     }
 
@@ -473,6 +482,9 @@ struct NotchExperimentView: View {
         let playback = NotchPlayback()
         playback.menuBar = placementProvider() == .menuBar
         playback.showNotchShortcuts = showNotchShortcuts
+        playback.idlePrompt = copyDeck.nextIdle()
+        playback.blinkCopy = copyDeck.nextBlink()
+        playback.finishedPrompt = copyDeck.nextFinished()
         playback.gazeWindow = panel
         playback.pointerSample = { [weak self] eyeCenterY in self?.pointerSample(eyeCenterY: eyeCenterY) }
         playback.durationProvider = restDuration
@@ -516,6 +528,7 @@ struct NotchExperimentView: View {
                 let completedRest = next.tick()
                 if next.phase != oldPhase || next.remaining != oldRemaining { playback.session = next }
                 if oldPhase != next.phase, next.phase == .finished {
+                    playback.finishedPrompt = self.copyDeck.nextFinished()
                     self.holdUntil = Date().addingTimeInterval(3)
                     if completedRest { self.onRestComplete?() }
                 }
