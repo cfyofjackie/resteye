@@ -33,20 +33,19 @@
   5. `c71e62d` — `Avoid flashing looking-away invitation when ending rest early`：修复提前结束休息时闪现望远邀请与窗户界面的问题。
   6. `5d829c3` — `Transition to finished state when ending rest early`：新增 `EyeRestSession.finishEarly()`，提前结束平滑过渡到 `.finished` 结束动画与轮换文案。
 
-### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化，已同步最新 `main`）
+### `cfyofjackie/settings-ui`（菜单栏弹窗与设置页 UI 优化，已合并到本地 `main`）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`
-- **代码提交**（**均仅本地提交，未推送远程、未合并回 `main`**）：
+- **代码提交**（**已合并到本地 `main` `7f2240c`，尚未推送远程**）：
   - `9785b5e`：`Refine menu bar popover and two-tab settings UI`
   - `ba09833`：`Polish settings UI with vertical magnetic wheel, monochrome and Liquid Glass themes`
-  - 本次合并提交：同步最新本地 `main`（`5622eb7`，含 `notch-adjust` 全部刘海更新），并在新版设置页接入「刘海展开时显示休息快捷按钮」开关。
+  - `7f2240c`：`Merge main (notch-adjust) and add notch rest shortcut toggle to settings UI`（已 fast-forward 合并进本地 `main`）。
 - **合并与改动要点**：
   - [main.swift](../Sources/RestEye/main.swift)：完整保留 `main` 的新版圆润 `CatOutline` / `CatView` 瞳孔跟随、`ReminderModel.showNotchShortcuts` 及同步订阅，同时保留 `settings-ui` 的极简双主题菜单栏弹窗、移除结束提示音、提醒间隔 5 分钟精细持久化与透明标题栏设置窗口（`548 × 655`）。
-  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：在「外观与场景」→「展示与小猫」中「鼠标移到刘海时展开」正下方新增「**刘海展开时显示休息快捷按钮**」开关（采用方案 A：固定行高占位，切到「菜单栏」位置时自动置灰禁用，切换位置零上下跳动；适配纯黑白与液态玻璃双主题）。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：双标签页（「提醒与休息」/「外观与场景」）、纯黑白与 macOS 26 原生液态玻璃双外观、竖向磁吸滚轮（含触控板震动与 5 分钟精细刻度）与原生下拉双交互；在「展示与小猫」中新增固定占位的「刘海展开时显示休息快捷按钮」开关（切到菜单栏时置灰不跳动）。
 - **验证结果**：
   - **编译与自动检查**：`swift build`（Debug）、`swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
-  - **实际安装启动**：已重新构建并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`，`.gitignore` 已忽略），同时包含最新刘海效果、新版设置/菜单栏 UI 与刘海快捷按钮开关，冒烟启动无 `stderr` 报错，未影响正式版 `Rest Eye.app`。
-  - **用户体验验收**：待用户双击最新 `Rest Eye Beta.app` 联合验收刘海新特性与设置页新开关。
+  - **实际安装启动**：已构建并 ad-hoc 签名独立隔离测试包 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`），实机运行正常，未影响正式版 `Rest Eye.app`。
+  - **用户体验验收**：用户已完成实机验收并授权合并到本地 `main`。
 - **下一步**：
-  1. 实机验收刘海快捷按钮开关与最新刘海展开效果、设置页布局与窗口高度。
-  2. 验收通过后，再按用户授权决定是否合并回 `main`、推送远程或打包正式版。
+  1. 待确认 `README.md` 更新内容、`Support/RestEye-Info.plist` 版本号（建议 `v0.2.0`）以及推送/发布 Release 授权后再执行发布。
