@@ -16,6 +16,8 @@ private struct MascotMotionRequest: Equatable {
 // This view stays mounted across all content phases. The actor changes its pose
 // and placement without being replaced by a freshly initialized character.
 struct MascotStage: View {
+    static let companionViewportHeight: CGFloat = 132
+
     @ObservedObject var playback: NotchPlayback
     @ObservedObject var motion: MascotMotion
     let shaded: Bool
@@ -48,7 +50,9 @@ struct MascotStage: View {
 
     private var layout: MascotStageLayout {
         if playback.blinkPrompt { return .init(y: 25, size: 60) }
-        if !playback.restMode { return .init(y: 26, size: 60) }
+        if !playback.restMode {
+            return playback.showsShortcuts ? .init(y: 26, size: 60) : .init(y: 62, size: 108)
+        }
         switch playback.session.phase {
         case .preparing: return .init(x: 48, y: 76.5, size: 46)
         case .invitation, .lookingAway: return .init(x: 49, y: 56, size: 60, window: true)
@@ -108,12 +112,18 @@ struct MascotStage: View {
         .frame(width: width, height: 164, alignment: .top)
         .clipped()
         .mask(alignment: .top) {
-            Rectangle().frame(height: playback.blinkPrompt ? 50 : (playback.restMode ? 164 : 52))
+            Rectangle().frame(height: stageMaskHeight)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityDescription)
         .task(id: MascotMotionRequest(cue: cue, reduced: reduced)) {
             await motion.play(cue, reduced: reduced)
         }
+    }
+
+    private var stageMaskHeight: CGFloat {
+        if playback.blinkPrompt { return 50 }
+        if playback.restMode { return 164 }
+        return playback.showsShortcuts ? 52 : Self.companionViewportHeight
     }
 }

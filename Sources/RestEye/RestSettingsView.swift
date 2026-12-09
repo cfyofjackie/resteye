@@ -110,6 +110,9 @@ struct RestSettingsView: View {
                         Text("测试版关闭自动悬停，可使用下方按钮手动预览。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    if model.placement == .notch {
+                        Toggle("在刘海展开时显示休息快捷按钮", isOn: $model.showNotchShortcuts)
+                    }
                     if model.mascot == .cat { Toggle("小猫使用柔和立体效果", isOn: $model.shaded) }
                     Picker("菜单栏\(model.mascot.title)动作", selection: $model.animationStyle) {
                         Text("眯眼").tag(0)

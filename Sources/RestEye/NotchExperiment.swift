@@ -34,7 +34,6 @@ struct NotchMetrics {
     var closedWidth: CGFloat { width + 12 } // Room for the concave shoulders.
     var openWidth: CGFloat { max(300, closedWidth + 48) }
     var openHeight: CGFloat { height + 194 }
-    var companionHeight: CGFloat { height + 164 }
     var canvasSize: CGSize { CGSize(width: openWidth + 24, height: openHeight + 20) }
 }
 
@@ -48,6 +47,16 @@ struct NotchMetrics {
     @Published var session = EyeRestSession()
     @Published var configuredDuration = 20
     @Published var menuBar = false
+    @Published var showNotchShortcuts = false
+
+    var showsShortcuts: Bool { menuBar || showNotchShortcuts }
+
+    func expandedHeight(for metrics: NotchMetrics) -> CGFloat {
+        if blinkPrompt { return metrics.height + 154 }
+        if restMode { return metrics.openHeight }
+        return metrics.height + 164
+    }
+
     var durationProvider: () -> Int = { 20 }
     var longBreakDurationProvider: () -> Int = { 300 }
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
@@ -192,24 +201,26 @@ struct NotchExperimentView: View {
             } else if playback.restMode {
                 EyeRestContent(playback: playback, shaded: shaded)
             } else {
-                Color.clear.frame(width: 76, height: 52)
+                Color.clear.frame(width: 76, height: playback.showsShortcuts ? 52 : MascotStage.companionViewportHeight)
                 Text("给眼睛放个小假")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.8))
-                HStack {
-                    Button("看窗外") {
-                        playback.session.cancel()
-                        playback.prepare(activity: .lookingAway)
-                        withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
-                        playback.onStart?()
-                    }
-                    Button("闭眼小憩") { playback.startActivity(.closedEyes) }
-                    Button("眨眨眼") { playback.start(blinking: true) }
-                }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
-                HStack {
-                    Button("组合休息") { playback.startActivity(.combined) }
-                    Button("离屏 \(playback.longBreakDurationProvider() / 60) 分钟") { playback.startActivity(.longBreak) }
-                }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                if playback.showsShortcuts {
+                    HStack {
+                        Button("看窗外") {
+                            playback.session.cancel()
+                            playback.prepare(activity: .lookingAway)
+                            withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
+                            playback.onStart?()
+                        }
+                        Button("闭眼小憩") { playback.startActivity(.closedEyes) }
+                        Button("眨眨眼") { playback.start(blinking: true) }
+                    }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                    HStack {
+                        Button("组合休息") { playback.startActivity(.combined) }
+                        Button("离屏 \(playback.longBreakDurationProvider() / 60) 分钟") { playback.startActivity(.longBreak) }
+                    }.buttonStyle(RestActionStyle()).controlSize(.small).preferredColorScheme(.dark)
+                }
             }
         }
         .overlay(alignment: .top) {
@@ -221,7 +232,7 @@ struct NotchExperimentView: View {
         .opacity(playback.contentVisible ? 1 : 0)
         // The content does not reflow, and it cannot escape the moving black surface.
         .frame(width: playback.expanded || playback.menuBar ? metrics.openWidth : metrics.closedWidth,
-               height: playback.expanded || playback.menuBar ? (playback.restMode ? metrics.openHeight : (playback.blinkPrompt ? metrics.height + 154 : metrics.companionHeight)) : metrics.height,
+               height: playback.expanded || playback.menuBar ? playback.expandedHeight(for: metrics) : metrics.height,
                alignment: .top)
         .background(.black)
         .clipShape(surface)
@@ -247,6 +258,9 @@ struct NotchExperimentView: View {
     var onRestComplete: (() -> Void)?
     private var contextMenuOpen = false
     var onOpenSettings: (() -> Void)?
+    var showNotchShortcuts = false {
+        didSet { playback?.showNotchShortcuts = showNotchShortcuts }
+    }
     var restDuration: () -> Int = { 20 }
     var restActivity: () -> EyeRestActivity = { .lookingAway }
     var longBreakDuration: () -> Int = { 300 }
@@ -375,8 +389,8 @@ struct NotchExperimentView: View {
         let trigger = menuBar ? (menuBarAnchor()?.0 ?? .zero) : notchTrigger
         let point = NSEvent.mouseLocation
         var region = trigger
-        if let panel = panel, panel.isVisible, !closing, let metrics = activeMetrics {
-            let height = playback?.restMode == true ? metrics.openHeight : (playback?.blinkPrompt == true ? metrics.height + 154 : metrics.companionHeight)
+        if let panel = panel, panel.isVisible, !closing, let metrics = activeMetrics, let playback = playback {
+            let height = playback.expandedHeight(for: metrics)
             region = CGRect(x: panel.frame.midX - metrics.openWidth / 2,
                             y: panel.frame.maxY - height, width: metrics.openWidth, height: height)
             let local = CGPoint(x: point.x - region.minX, y: region.maxY - point.y)
@@ -433,6 +447,7 @@ struct NotchExperimentView: View {
         panel.isReleasedWhenClosed = false
         let playback = NotchPlayback()
         playback.menuBar = placementProvider() == .menuBar
+        playback.showNotchShortcuts = showNotchShortcuts
         playback.durationProvider = restDuration
         playback.longBreakDurationProvider = longBreakDuration
         playback.activityProvider = restActivity

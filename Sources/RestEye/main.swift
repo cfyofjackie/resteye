@@ -132,6 +132,9 @@ struct CatView: View, Animatable {
     @Published var hoverEnabled = UserDefaults.standard.object(forKey: "hoverEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hoverEnabled, forKey: "hoverEnabled") }
     }
+    @Published var showNotchShortcuts = UserDefaults.standard.bool(forKey: "showNotchShortcuts") {
+        didSet { UserDefaults.standard.set(showNotchShortcuts, forKey: "showNotchShortcuts") }
+    }
     @Published var animationStyle = 0 {
         didSet { UserDefaults.standard.set(animationStyle, forKey: "animationStyle") }
     }
@@ -312,7 +315,7 @@ struct ReminderView: View {
     private var localClickMonitor: Any?
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
-    private var mascotObservers = Set<AnyCancellable>()
+    private var modelObservers = Set<AnyCancellable>()
     private let restEndSound: NSSound? = {
         let sound = NSSound(named: NSSound.Name("Pop"))
         sound?.volume = 0.22
@@ -333,7 +336,10 @@ struct ReminderView: View {
                 guard let self else { return }
                 self.animationGeneration += 1
                 self.statusItem.button?.image = self.mascotImage(eyeHeight: 2)
-            }.store(in: &mascotObservers)
+            }.store(in: &modelObservers)
+        model.$showNotchShortcuts
+            .sink { [weak self] visible in self?.notchExperiment.showNotchShortcuts = visible }
+            .store(in: &modelObservers)
         animationTimer = Timer.scheduledTimer(withTimeInterval: 9, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.animateCat() }
         }
