@@ -77,5 +77,11 @@ struct EyeRestSession {
         case .lookingAway: return [20, 30, 60].contains(requested) ? requested : 20
         }
     }
+    mutating func finishEarly() {
+        guard running else { return }
+        phase = .finished
+        remaining = 0
+        deadline = nil
+    }
     mutating func cancel() { self = EyeRestSession() }
 }

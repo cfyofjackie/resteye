@@ -67,6 +67,7 @@ struct NotchMetrics {
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
     var onStart: (() -> Void)?
     var onLater: (() -> Void)?
+    var onFinishEarly: (() -> Void)?
     var onClose: (() -> Void)?
     func start(blinking: Bool = false) {
         session.start(blinking: blinking, duration: durationProvider())
@@ -145,24 +146,24 @@ struct EyeRestContent: View {
                      ? "\(playback.session.remaining) 秒 · 接着闭眼 10 秒"
                      : "\(playback.session.remaining) 秒 · 不用盯着这里")
                     .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
-                Button("结束计时") { playback.onClose?() }
+                Button("结束计时") { playback.onFinishEarly?() }
             case .closedEyes:
                 Text(playback.session.activity == .combined ? "2/2 · 现在轻轻闭眼" : "轻轻闭眼，小憩一会儿").font(.system(size: 14, weight: .medium))
                 Text("\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.onClose?() }
+                Button("结束这次计时") { playback.onFinishEarly?() }
             case .awayFromScreen:
                 Text("离开屏幕，走动一下").font(.system(size: 14, weight: .medium))
                 Text(String(format: "%02d:%02d · 不用在这里等", playback.session.remaining / 60, playback.session.remaining % 60))
                     .font(.system(size: 12)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
-                Button("结束这次计时") { playback.onClose?() }
+                Button("结束这次计时") { playback.onFinishEarly?() }
             case .preparing:
                 EmptyView()
             case .blinking:
                 Text("自然眨眨眼，放松一下").font(.system(size: 14, weight: .medium))
                 Text("轻轻闭合、睁开，不用用力")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                Button("结束示范") { playback.onClose?() }
+                Button("结束示范") { playback.onFinishEarly?() }
             case .finished:
                 Text(playback.finishedPrompt.title).font(.system(size: 14, weight: .medium))
                 Text(playback.finishedPrompt.subtitle)
@@ -496,6 +497,12 @@ struct NotchExperimentView: View {
         playback.blinkPrompt = blinkReminder
         playback.onStart = { [weak self] in self?.holdUntil = Date().addingTimeInterval(12) }
         playback.onLater = { [weak self] in self?.onLater?(); self?.requestedClose = true }
+        playback.onFinishEarly = { [weak self] in
+            guard let self, let playback = self.playback else { return }
+            playback.finishedPrompt = self.copyDeck.nextFinished()
+            playback.session.finishEarly()
+            self.holdUntil = Date().addingTimeInterval(3)
+        }
         playback.onClose = { [weak self] in self?.requestedClose = true }
         self.playback = playback
         requestedClose = false
