@@ -31,6 +31,7 @@
   3. `39cda43` — `Refine notch copy rotation, time-adaptive window, and eye symmetry`：新增不连续重复的轮换文案 `NotchCopyDeck.swift`（日常悬停 3 句、休息完成 2 组、眨眼提醒 3 组）；新增随本机时段自动切换晴昼/晚霞/星月夜空的质感风景窗 `NotchWindowScene.swift`；三只角色眼中心与闭眼弧线对称居中（`0.365 / 0.635`）并在 45° 斜看时增加柔和白边余量；保留 Public 现有菜单栏、计时与提醒行为。
   4. `15e99f5` — `Sharpen 108pt mascot rendering and smooth cat outline`：将 `MascotStage` 离屏绘制基准画布从 `84×70` 提升到 `144×120`，彻底消除 108pt 放大及金毛/比格 `visualScale` 下的位图拉伸发虚；修复 `CatOutline` 脸颊两侧与耳尖控制点切线不连续导致的凹折与平角。
   5. `c71e62d` — `Avoid flashing looking-away invitation when ending rest early`：修复点击「结束计时 / 结束示范 / 稍后提醒」时因提前 `session.cancel()` 将阶段重置为 `.invitation` 导致面板收起前闪现「一起看看窗外吧」与窗户界面的问题。
+  6. `5d829c3` — `Transition to finished state when ending rest early`：新增 `EyeRestSession.finishEarly()`，点击「结束计时 / 结束这次计时 / 结束示范」时先平滑过渡到 `.finished` 结束动画与轮换结束文案（停留约 3 秒自动收起，或点「收起来」立即关闭；提前结束不触发完成提示音）；准备倒计时中的「稍后提醒」仍直接关闭并延后提醒。
 - **验证结果**：
   - **编译与自动检查**：`swift build`（Debug）与 `swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`。
   - **本地独立试用包**：已构建并临时签名 `TestBuilds/notch-adjust-preview/Rest Eye Test.app`（Bundle ID：`local.rest-eye.notch-adjust-test`，与正式版及旧测试版偏好隔离；未覆盖或重启正式版 `Rest Eye.app`）。
