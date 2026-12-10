@@ -13,11 +13,11 @@ enum SettingsSurfaceTheme: String, CaseIterable, Identifiable {
 }
 
 enum PickerInteractionStyle: String, CaseIterable, Identifiable {
-    case magneticWheel, nativeMenu
+    case rulerWheel, nativeMenu
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .magneticWheel: return "磁吸滚轮"
+        case .rulerWheel: return "刻度滚轮"
         case .nativeMenu: return "原生下拉"
         }
     }
@@ -35,7 +35,7 @@ enum PickerInteractionStyle: String, CaseIterable, Identifiable {
         let savedTheme = UserDefaults.standard.string(forKey: "settingsSurfaceTheme") ?? ""
         theme = SettingsSurfaceTheme(rawValue: savedTheme) ?? .monochrome
         let savedPicker = UserDefaults.standard.string(forKey: "settingsPickerInteractionStyle") ?? ""
-        pickerStyle = PickerInteractionStyle(rawValue: savedPicker) ?? .magneticWheel
+        pickerStyle = PickerInteractionStyle(rawValue: savedPicker) ?? .rulerWheel
     }
 }
 
@@ -66,7 +66,7 @@ struct RestSettingsView: View {
     @State private var selectedTab: SettingsTab = .reminders
 
     private var isGlass: Bool { themeStore.theme == .liquidGlass }
-    private var isWheel: Bool { themeStore.pickerStyle == .magneticWheel }
+    private var isWheel: Bool { themeStore.pickerStyle != .nativeMenu }
     private var isIsolatedTest: Bool { CommandLine.arguments.contains("--isolated-test") }
 
     private var restActivityDescription: String {
@@ -89,55 +89,54 @@ struct RestSettingsView: View {
     private var intervalOptions: [WheelOption<Int>] {
         let majorStops: Set<Int> = [10, 20, 30, 45, 60]
         return stride(from: 10, through: 60, by: 5).map { minutes in
-            let major = majorStops.contains(minutes)
-            return WheelOption(
+            WheelOption(
                 value: minutes,
-                buttonTitle: "每 \(minutes) 分钟",
-                centerTitle: "\(minutes) 分钟",
-                rulerLabel: major ? "\(minutes)" : nil,
-                isMajor: major
+                buttonTitle: "\(minutes) min",
+                displayValue: "\(minutes)",
+                unit: "min",
+                isMajor: majorStops.contains(minutes)
             )
         }
     }
 
     private var restActivityOptions: [WheelOption<EyeRestChoice>] {
         [
-            WheelOption(value: .lookingAway, buttonTitle: "看远处", centerTitle: "看远处", rulerLabel: "看远处", isMajor: true),
-            WheelOption(value: .closedEyes, buttonTitle: "闭眼小憩", centerTitle: "闭眼小憩", rulerLabel: "闭眼小憩", isMajor: true),
-            WheelOption(value: .combined, buttonTitle: "组合休息", centerTitle: "组合休息", rulerLabel: "组合休息", isMajor: true),
-            WheelOption(value: .random, buttonTitle: "随机", centerTitle: "随机", rulerLabel: "随机", isMajor: true)
+            WheelOption(value: .lookingAway, buttonTitle: "看远处", displayValue: "看远处", unit: nil, isMajor: true),
+            WheelOption(value: .closedEyes, buttonTitle: "闭眼小憩", displayValue: "闭眼小憩", unit: nil, isMajor: true),
+            WheelOption(value: .combined, buttonTitle: "组合休息", displayValue: "组合休息", unit: nil, isMajor: true),
+            WheelOption(value: .random, buttonTitle: "随机", displayValue: "随机", unit: nil, isMajor: true)
         ]
     }
 
     private var restDurationOptions: [WheelOption<Int>] {
         [
-            WheelOption(value: 20, buttonTitle: "20 秒", centerTitle: "20 秒", rulerLabel: "20 秒", isMajor: true),
-            WheelOption(value: 30, buttonTitle: "30 秒", centerTitle: "30 秒", rulerLabel: "30 秒", isMajor: true),
-            WheelOption(value: 60, buttonTitle: "1 分钟", centerTitle: "1 分钟", rulerLabel: "1 分钟", isMajor: true)
+            WheelOption(value: 20, buttonTitle: "20 sec", displayValue: "20", unit: "sec", isMajor: true),
+            WheelOption(value: 30, buttonTitle: "30 sec", displayValue: "30", unit: "sec", isMajor: false),
+            WheelOption(value: 60, buttonTitle: "1 min", displayValue: "1", unit: "min", isMajor: true)
         ]
     }
 
     private var blinkIntervalOptions: [WheelOption<Int>] {
         [
-            WheelOption(value: 3, buttonTitle: "每 3 分钟", centerTitle: "3 分钟", rulerLabel: "3 分钟", isMajor: true),
-            WheelOption(value: 5, buttonTitle: "每 5 分钟", centerTitle: "5 分钟", rulerLabel: "5 分钟", isMajor: true),
-            WheelOption(value: 10, buttonTitle: "每 10 分钟", centerTitle: "10 分钟", rulerLabel: "10 分钟", isMajor: true)
+            WheelOption(value: 3, buttonTitle: "3 min", displayValue: "3", unit: "min", isMajor: true),
+            WheelOption(value: 5, buttonTitle: "5 min", displayValue: "5", unit: "min", isMajor: false),
+            WheelOption(value: 10, buttonTitle: "10 min", displayValue: "10", unit: "min", isMajor: true)
         ]
     }
 
     private var longBreakOptions: [WheelOption<Int>] {
         [
-            WheelOption(value: 3, buttonTitle: "3 分钟", centerTitle: "3 分钟", rulerLabel: "3 分钟", isMajor: true),
-            WheelOption(value: 5, buttonTitle: "5 分钟", centerTitle: "5 分钟", rulerLabel: "5 分钟", isMajor: true),
-            WheelOption(value: 10, buttonTitle: "10 分钟", centerTitle: "10 分钟", rulerLabel: "10 分钟", isMajor: true)
+            WheelOption(value: 3, buttonTitle: "3 min", displayValue: "3", unit: "min", isMajor: true),
+            WheelOption(value: 5, buttonTitle: "5 min", displayValue: "5", unit: "min", isMajor: false),
+            WheelOption(value: 10, buttonTitle: "10 min", displayValue: "10", unit: "min", isMajor: true)
         ]
     }
 
     private var animationStyleOptions: [WheelOption<Int>] {
         [
-            WheelOption(value: 0, buttonTitle: "眯眼", centerTitle: "眯眼", rulerLabel: "眯眼", isMajor: true),
-            WheelOption(value: 1, buttonTitle: "轻跳", centerTitle: "轻跳", rulerLabel: "轻跳", isMajor: true),
-            WheelOption(value: 2, buttonTitle: "左右晃", centerTitle: "左右晃", rulerLabel: "左右晃", isMajor: true)
+            WheelOption(value: 0, buttonTitle: "眯眼", displayValue: "眯眼", unit: nil, isMajor: true),
+            WheelOption(value: 1, buttonTitle: "轻跳", displayValue: "轻跳", unit: nil, isMajor: true),
+            WheelOption(value: 2, buttonTitle: "左右晃", displayValue: "左右晃", unit: nil, isMajor: true)
         ]
     }
 
@@ -234,7 +233,7 @@ struct RestSettingsView: View {
                 compactPillToggle(
                     options: PickerInteractionStyle.allCases.map { ($0, $0.title) },
                     selection: $themeStore.pickerStyle,
-                    helpText: "切换选择交互：竖向磁吸滚轮 / 原生下拉"
+                    helpText: "切换选择交互：刻度滚轮 / 原生下拉"
                 )
             }
         }
@@ -590,13 +589,13 @@ private struct ActiveGlassCapsuleModifier: ViewModifier {
     }
 }
 
-// MARK: - Unified Picker (Vertical Magnetic Wheel Popover & Native NSMenu)
+// MARK: - Unified Picker (Compact 3-Row Magnetic Wheel B1 / A+ & Native NSMenu)
 
 private struct WheelOption<Value: Hashable> {
     let value: Value
     let buttonTitle: String
-    let centerTitle: String
-    let rulerLabel: String?
+    let displayValue: String
+    let unit: String?
     let isMajor: Bool
 }
 
@@ -620,7 +619,7 @@ private struct UnifiedOptionPicker<Value: Hashable>: View {
         Button {
             guard isEnabled else { return }
             switch interactionStyle {
-            case .magneticWheel:
+            case .rulerWheel:
                 isWheelOpen.toggle()
             case .nativeMenu:
                 presentNativeMenu()
@@ -691,16 +690,16 @@ private struct MiniDialKnurlIcon: View {
     let highlighted: Bool
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2.2) {
+        VStack(alignment: .trailing, spacing: 2.0) {
             Capsule(style: .continuous)
-                .frame(width: 5.5, height: 1.2)
+                .frame(width: 5.0, height: 1.15)
             Capsule(style: .continuous)
-                .frame(width: 8.5, height: 1.3)
+                .frame(width: 8.0, height: 1.25)
             Capsule(style: .continuous)
-                .frame(width: 5.5, height: 1.2)
+                .frame(width: 5.0, height: 1.15)
         }
         .foregroundStyle(highlighted ? Color.primary.opacity(0.82) : Color.secondary.opacity(0.75))
-        .frame(width: 10, height: 11, alignment: .trailing)
+        .frame(width: 9, height: 10, alignment: .trailing)
     }
 }
 
@@ -713,18 +712,18 @@ private struct PickerCapsuleLabel: View {
     let isActive: Bool
 
     var body: some View {
-        let content = HStack(spacing: 6) {
+        let content = HStack(spacing: 5) {
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-            Spacer(minLength: 4)
+            Spacer(minLength: 3)
             MiniDialKnurlIcon(highlighted: hovering || isActive)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .frame(width: 100, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4.5)
+        .frame(width: 88, alignment: .leading)
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
         Group {
@@ -773,36 +772,51 @@ private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
     @State private var dragStartIndex: Int?
     @State private var dragOffset: CGFloat = 0
 
-    private let rowHeight: CGFloat = 26
+    // Compact 3-row wheel: fixed center lens + 1 row above + 1 row below.
+    private let rowHeight: CGFloat = 28
+    private let drumHeight: CGFloat = 90
 
     private var selectedIndex: Int {
         options.firstIndex(where: { $0.value == selection }) ?? 0
     }
 
-    private var drumHeight: CGFloat {
-        options.count > 5 ? 162 : 126
+    private var selectedOption: WheelOption<Value> {
+        options[selectedIndex]
     }
 
     var body: some View {
         ZStack {
-            // Centered magnetic highlight lens
-            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+            // Centered fixed pill lens
+            Capsule(style: .continuous)
                 .fill(lensFill)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    Capsule(style: .continuous)
                         .strokeBorder(lensStroke, lineWidth: 0.75)
                 )
                 .frame(height: 30)
                 .padding(.horizontal, 7)
 
-            // Rolling vertical ticks and labels
+            // Fixed right unit balanced against the equal-width left tick column
+            if let unit = selectedOption.unit {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text(unit)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, alignment: .trailing)
+                }
+                .padding(.horizontal, 13)
+                .allowsHitTesting(false)
+            }
+
+            // Strictly 3 visible rows (offset -1, 0, +1)
             ZStack {
                 ForEach(Array(options.enumerated()), id: \.offset) { idx, option in
                     let relativeSteps = CGFloat(idx - selectedIndex) + (dragOffset / rowHeight)
                     let yOffset = relativeSteps * rowHeight
                     let distance = abs(relativeSteps)
                     let isSelected = idx == selectedIndex
-                    let visible = distance < (drumHeight / rowHeight) * 0.65
+                    let visible = distance <= 1.35
 
                     if visible {
                         wheelRow(option: option, isSelected: isSelected, distance: distance)
@@ -825,8 +839,8 @@ private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.0),
-                        .init(color: .black, location: 0.20),
-                        .init(color: .black, location: 0.80),
+                        .init(color: .black, location: 0.14),
+                        .init(color: .black, location: 0.86),
                         .init(color: .clear, location: 1.0)
                     ],
                     startPoint: .top,
@@ -835,7 +849,7 @@ private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
             )
         }
         .frame(width: width, height: drumHeight)
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 2)
@@ -873,45 +887,69 @@ private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
         }
     }
 
+    @ViewBuilder
     private func wheelRow(option: WheelOption<Value>, isSelected: Bool, distance: CGFloat) -> some View {
-        let opacity = isSelected ? 1.0 : max(0.24, 1.0 - Double(distance) * 0.30)
-        let scale: CGFloat = isSelected ? 1.0 : max(0.88, 1.0 - distance * 0.045)
-        let tickWidth: CGFloat = isSelected ? 11 : (option.isMajor ? 8 : 4.5)
-        let tickHeight: CGFloat = isSelected ? 1.8 : (option.isMajor ? 1.2 : 1.0)
-        let tickColor: Color = isSelected
-            ? (colorScheme == .dark ? Color.white : Color.black)
-            : (colorScheme == .dark ? Color.white.opacity(option.isMajor ? 0.42 : 0.24) : Color.black.opacity(option.isMajor ? 0.36 : 0.20))
+        let opacity = isSelected ? 1.0 : max(0.32, 0.72 - Double(max(0, distance - 1.0)) * 0.4)
+        let scale: CGFloat = isSelected ? 1.0 : 0.94
 
-        return HStack(spacing: 8) {
-            Capsule(style: .continuous)
-                .fill(tickColor)
-                .frame(width: tickWidth, height: tickHeight)
-                .frame(width: 12, alignment: .leading)
+        // Optically balanced 3-column symmetry
+        if option.unit != nil {
+            let tickW: CGFloat = option.isMajor ? (isSelected ? 11 : 9.5) : (isSelected ? 5.5 : 4.5)
+            let tickH: CGFloat = isSelected ? 1.6 : 1.25
+            let tickColor: Color = isSelected
+                ? (colorScheme == .dark ? Color.white : Color.black)
+                : (colorScheme == .dark ? Color.white.opacity(option.isMajor ? 0.55 : 0.32) : Color.black.opacity(option.isMajor ? 0.45 : 0.25))
 
-            if isSelected {
-                Text(option.centerTitle)
-                    .font(.system(size: 12.5, weight: .semibold))
+            HStack(spacing: 0) {
+                Capsule(style: .continuous)
+                    .fill(tickColor)
+                    .frame(width: tickW, height: tickH)
+                    .frame(width: 30, alignment: .leading)
+
+                Text(option.displayValue)
+                    .font(.system(size: isSelected ? 14 : 12.5, weight: isSelected ? .semibold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .lineLimit(1)
-            } else if let label = option.rulerLabel {
-                Text(label)
-                    .font(.system(size: 11.5, weight: .regular))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } else {
-                Text("·")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary.opacity(0.45))
+
+                Color.clear
+                    .frame(width: 30, height: 1)
             }
+            .padding(.horizontal, 13)
+            .scaleEffect(scale)
+            .opacity(opacity)
+            .contentShape(Rectangle())
+        } else {
+            // Pure text item (no unit): mirrored ticks on both edges keep text dead-center
+            let tickW: CGFloat = isSelected ? 7.5 : 4.5
+            let tickH: CGFloat = isSelected ? 1.5 : 1.15
+            let tickColor: Color = isSelected
+                ? (colorScheme == .dark ? Color.white.opacity(0.85) : Color.black.opacity(0.80))
+                : (colorScheme == .dark ? Color.white.opacity(0.30) : Color.black.opacity(0.24))
 
-            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                Capsule(style: .continuous)
+                    .fill(tickColor)
+                    .frame(width: tickW, height: tickH)
+                    .frame(width: 14, alignment: .leading)
+
+                Text(option.displayValue)
+                    .font(.system(size: isSelected ? 12.5 : 11.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .lineLimit(1)
+
+                Capsule(style: .continuous)
+                    .fill(tickColor)
+                    .frame(width: tickW, height: tickH)
+                    .frame(width: 14, alignment: .trailing)
+            }
+            .padding(.horizontal, 12)
+            .scaleEffect(scale)
+            .opacity(opacity)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12)
-        .scaleEffect(scale)
-        .opacity(opacity)
-        .contentShape(Rectangle())
     }
 
     private var lensFill: Color {
