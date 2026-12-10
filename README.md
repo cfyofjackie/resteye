@@ -6,7 +6,7 @@
 
 支持 macOS 13 及以上，适用于 Apple 芯片和 Intel Mac。
 
-1. [下载 macOS DMG](https://github.com/cfyofjackie/resteye/releases/download/v0.2.0/RestEye-0.2.0-macOS.dmg)，打开后将 Rest Eye 拖到「Applications（应用程序）」。
+1. [下载 macOS DMG](https://github.com/cfyofjackie/resteye/releases/download/v0.2.1/RestEye-0.2.1-macOS.dmg)，打开后将 Rest Eye 拖到「Applications（应用程序）」。
 2. 从「应用程序」打开 Rest Eye，点菜单栏里的角色图标，即可查看下次提醒倒计时、暂停提醒或打开设置。
 3. 在设置里选择提醒间隔、休息方式和展示位置。没有刘海也可以用菜单栏。
 
