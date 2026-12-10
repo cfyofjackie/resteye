@@ -3,8 +3,8 @@
 ## 当前发布
 
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
-- [v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0) 指向 `854f738`，安装附件有通用架构（Apple 芯片 + Intel）DMG（`RestEye-0.2.0-macOS.dmg`）和 ZIP（`RestEye-0.2.0-macOS.zip`）。已验证匿名下载及 SHA-256 文件一致性。
-- 历史首版 [v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0) 指向 `2aa46c5`。
+- [v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1) 指向 `ad2c3a7`，安装附件有通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.2.1-macOS.dmg`）和 ZIP（`RestEye-0.2.1-macOS.zip`）。已验证匿名下载及 SHA-256 文件一致性。
+- 历史版本：[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
 
 ## Orca 新会话
@@ -50,4 +50,15 @@
   - **发布包与下载校验**：已构建并 ad-hoc 签名 `Releases/v0.2.0/Rest Eye.app`、`RestEye-0.2.0-macOS.dmg`（定制安装窗背景 + 128pt 图标 + 底部首次打开提示，SHA-256 `f97ff390…`）与 `RestEye-0.2.0-macOS.zip`（SHA-256 `7402dacf…`），匿名下载 SHA-256 校验全部一致。
   - **用户体验验收**：用户已完成实机验收并授权合并与发布 `v0.2.0`。
 - **下一步**：
-  1. 后续新任务（如角色迭代、功能整理或官网上线）从最新 `main` 另开任务分支。
+  1. 后续新任务（如角色迭代、功能整理、桌面图标或官网上线）从最新 `main` 另开任务分支。
+
+### `feat/compact-wheel`（3 行对称刻度磁吸滚轮精修，已合并 `main` 并发布 `v0.2.1`）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`
+- **代码提交**（**已合并 `main`、已推送远程并发布 `v0.2.1`**）：
+  - `cf4f14f`：`Refine 3-row symmetrical ruler magnetic wheel and compact English time units`（3 行对称长短刻度磁吸滚轮、英文紧凑单位 `min`/`sec`、`88pt` 胶囊，保留「刻度滚轮 / 原生下拉」双交互）
+  - `ad2c3a7`：`Prepare v0.2.1 README and Info.plist`（版本标签 `v0.2.1` 指向此提交）
+- **验证结果**：
+  - **编译与自动检查**：通用架构 `swift build -c release --arch arm64 --arch x86_64` 通过；`Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
+  - **发布包与下载校验**：已构建并 ad-hoc 签名通用架构 `Rest Eye.app` 并封装定制安装窗 `RestEye-0.2.1-macOS.dmg`（`128pt` 图标 + 底部首次打开提示，SHA-256 `e3b284ea…`）与 `RestEye-0.2.1-macOS.zip`（SHA-256 `7a3dc28a…`），匿名下载 SHA-256 校验全部一致。
+  - **用户体验验收**：用户已完成实机验收并授权合并与发布 `v0.2.1`。
