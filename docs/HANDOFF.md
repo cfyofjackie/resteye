@@ -22,6 +22,22 @@
 
 ## 最近交接
 
+### `cfyofjackie/feat/mascot-animation`（新增 8 只小狗与 9 只小动物角色包，待继续迭代与验收）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-mascot-animation`（基于 `main` `3ccabbd`）
+- **代码提交**（**已推送远程 `origin/cfyofjackie/feat/mascot-animation`，尚未合并 `main`**）：
+  - `fecd17d` — `Add 8 dogs and 9 animals with shared live-eye rig and mascot grid`
+    - **小狗组（8 只，小金毛保持原样不动）**：柯基（`corgi`）、哈士奇（`husky`）、法斗（`frenchie`）、贵宾犬（`poodle`）、秋田犬（`akita`）、巴哥犬（`pug`）、斑点狗（`dalmatian`，采用方案 A 暖浅灰白脸底凸显纯白眼白）、边牧（`borderCollie`，微提亮深毛并配浅色闭眼笑弧）。
+    - **小动物组（9 只）**：大象（`elephant`）、小熊猫（`redPanda`）、狐狸（`fox`）、小鸡（`chick`）、考拉（`koala`）、大熊猫（`giantPanda`，黑眼圈上配浅色闭眼笑弧）、小鹿（`deer`）、小老虎（`tiger`）、小狮子（`lion`）。
+    - **共享活眼骨架与设置页**：[DogPackView.swift](../Sources/RestEye/DogPackView.swift) 直接加载 `Sources/RestEye/Resources/Mascots/*.png`（17 张 480×400 高清无眼透明底图），在实测眼位叠加与小金毛一致的 `CatEyeOpening` + `MascotPupil` + 笑眼弧线；[RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift) 的「陪伴角色」升级为 4 列带实时预览的网格选择器。
+- **验证结果**：
+  - **编译与自动检查**：`swift build`、`swift build -c release`、`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`；已通过 `--render-dog-pack`、`--render-dog-pack --animals` 与全 17 只无眼底图总览核对，清除考拉、小老虎、大熊猫、小熊猫等眼部残留白线。
+  - **独立测试版构建**：已构建并 ad-hoc 签名 `TestBuilds/Rest Eye DogPack Test.app`（`0.2.1-mascotpack.5`，Bundle ID `local.rest-eye.dogpack-test`，保留在 `.gitignore` 内）。
+  - **用户体验验收**：用户已完成小狗组与小动物组测试版试用并授权提交，后续如继续扩充角色或调整分组/动画再一并验收合并。
+- **下一步**：
+  1. 如继续新增猫咪系列或其他角色，沿用「高清原图无眼透明底 + `DogPackView` 实时活眼」流程直接追加到 `cfyofjackie/feat/mascot-animation`。
+  2. 全部角色与动画定稿验收后，再授权推送并合并到 `main`。
+
 ### `cfyofjackie/feat/notch-adjust`（刘海展开区专项更新）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-notch-adjust`（已先 fast-forward 对齐本地 `main` `7e992d8`）。
