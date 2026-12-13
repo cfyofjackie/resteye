@@ -22,6 +22,23 @@
 
 ## 最近交接
 
+### `feat/menubar-icon-toggle`（可隐藏菜单栏图标 + 刘海完整右键菜单）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-menubar-icon-toggle`（基于最新 `main` `3ccabbd`）。
+- **代码提交**（**仅本地提交，未推送远程、未合并到 `main`**）：
+  - `fab7282` — `Allow hiding menu bar icon and add full native notch context menu`
+- **改动要点**：
+  - [main.swift](../Sources/RestEye/main.swift)：新增 `ReminderModel.showMenuBarIcon`（默认 `true`，持久化）；关闭时隐藏 `statusItem` 并关闭弹窗、强制锁定 `placement = .notch` 与 `hoverEnabled = true`、停止无意义菜单栏图标动画；新增 `applicationShouldHandleReopen` 兜底（再次打开应用自动唤出设置窗口，防失联）。
+  - [NotchExperiment.swift](../Sources/RestEye/NotchExperiment.swift)：刘海右键菜单升级为方案 A 原生 `NSMenu`（含绿/橙圆点只读状态倒计时、暂停/继续提醒、全屏动态临时暂停、打开设置、退出休息一下，全部配 SF Symbol 图标）。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：在「外观与场景」新增「在菜单栏显示图标」开关；关闭时自动置灰并禁用「提醒位置」「鼠标移到刘海时展开」「菜单栏动作」并更新说明文案。
+- **验证结果**：
+  - **编译与自动检查**：`swift build`（Debug）与 `swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`。
+  - **独立本地试用包**：已构建并临时签名 `TestBuilds/menubar-icon-toggle-preview/Rest Eye Test.app`（Bundle ID：`local.rest-eye.menubar-toggle-test`，与正式版偏好隔离）。
+  - **用户体验验收**：待用户实机体验确认。
+- **下一步**：
+  1. 在真实刘海上验收：关闭/开启菜单栏图标、右键刘海完整菜单（倒计时/暂停/全屏暂停/设置/退出）、再次双击应用唤出设置兜底。
+  2. 验收通过后再按授权合并 `main` 或发布。
+
 ### `cfyofjackie/feat/notch-adjust`（刘海展开区专项更新）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-notch-adjust`（已先 fast-forward 对齐本地 `main` `7e992d8`）。
