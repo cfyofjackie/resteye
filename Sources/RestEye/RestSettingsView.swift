@@ -220,7 +220,7 @@ struct RestSettingsView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
+            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0)
                 .frame(width: 52, height: 42)
             SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
             Spacer(minLength: 8)
@@ -456,14 +456,55 @@ struct RestSettingsView: View {
     @ViewBuilder
     private var appearanceSections: some View {
         SettingsCardSection(model.mascot == .cat ? "展示与小猫" : "展示与角色", isGlass: isGlass) {
-            SettingsRow("陪伴角色") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("陪伴角色")
+                    .font(.system(size: 13, weight: .medium))
                 let mascots = MascotKind.allCases.filter { $0 != .bichon || $0 == model.mascot }
-                SettingsSegmentControl(
-                    options: mascots.map { ($0, $0.title) },
-                    selection: $model.mascot,
-                    isGlass: isGlass
-                )
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(mascots) { kind in
+                        let selected = model.mascot == kind
+                        Button {
+                            withAnimation(.snappy(duration: 0.18)) {
+                                model.mascot = kind
+                            }
+                        } label: {
+                            VStack(spacing: 4) {
+                                ChosenMascot(
+                                    kind: kind,
+                                    ink: model.dogInk,
+                                    shaded: model.shaded,
+                                    eyeOpen: (kind == .bichon || kind.isDogPack || kind == .golden) ? 1 : 0
+                                )
+                                .frame(width: 38, height: 32)
+                                Text(kind.title)
+                                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(selected ? .primary : .secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .padding(.horizontal, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(selected
+                                          ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                                          : (colorScheme == .dark ? Color.white.opacity(0.04) : Color.black.opacity(0.025)))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(selected
+                                            ? (colorScheme == .dark ? Color.white.opacity(0.45) : Color.black.opacity(0.35))
+                                            : Color.clear,
+                                            lineWidth: 1.2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
             SettingsCardDivider(isGlass: isGlass)
 
