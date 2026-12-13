@@ -495,10 +495,24 @@ struct RestSettingsView: View {
             SettingsCardDivider(isGlass: isGlass)
 
             SettingsRow(
+                "在菜单栏显示图标",
+                subtitle: model.showMenuBarIcon
+                    ? "点击菜单栏图标可查看倒计时、暂停或打开设置。"
+                    : "已隐藏菜单栏图标。右键刘海可暂停提醒、打开设置或退出，也可再次打开应用唤出设置。"
+            ) {
+                SettingsToggle(isOn: $model.showMenuBarIcon, isGlass: isGlass)
+            }
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow(
                 "提醒位置",
-                subtitle: model.placement == .notch
-                    ? "\(model.mascot.title)和提醒在刘海展开。"
-                    : "\(model.mascot.title)和提醒在菜单栏图标下方展开，不占用刘海。"
+                subtitle: !model.showMenuBarIcon
+                    ? "关闭菜单栏图标后，仅支持在刘海展开提醒。"
+                    : (model.placement == .notch
+                        ? "\(model.mascot.title)和提醒在刘海展开。"
+                        : "\(model.mascot.title)和提醒在菜单栏图标下方展开，不占用刘海。"),
+                dimmed: !model.showMenuBarIcon
             ) {
                 SettingsSegmentControl(
                     options: [
@@ -508,17 +522,20 @@ struct RestSettingsView: View {
                     selection: $model.placement,
                     isGlass: isGlass
                 )
+                .disabled(!model.showMenuBarIcon)
             }
 
             SettingsCardDivider(isGlass: isGlass)
 
             SettingsRow(
                 model.placement == .notch ? "鼠标移到刘海时展开" : "鼠标移到菜单栏\(model.mascot.title)时展开",
-                subtitle: isIsolatedTest ? "测试版关闭自动悬停，可点击菜单栏手动体验。" : nil,
-                dimmed: isIsolatedTest
+                subtitle: isIsolatedTest
+                    ? "测试版关闭自动悬停，可点击菜单栏手动体验。"
+                    : (!model.showMenuBarIcon ? "隐藏菜单栏图标时需保持悬停展开，方便右键刘海操作。" : nil),
+                dimmed: isIsolatedTest || !model.showMenuBarIcon
             ) {
                 SettingsToggle(isOn: $model.hoverEnabled, isGlass: isGlass)
-                    .disabled(isIsolatedTest)
+                    .disabled(isIsolatedTest || !model.showMenuBarIcon)
             }
 
             SettingsCardDivider(isGlass: isGlass)
@@ -533,7 +550,7 @@ struct RestSettingsView: View {
 
             SettingsCardDivider(isGlass: isGlass)
 
-            SettingsRow("菜单栏\(model.mascot.title)动作") {
+            SettingsRow("菜单栏\(model.mascot.title)动作", dimmed: !model.showMenuBarIcon) {
                 UnifiedOptionPicker(
                     options: animationStyleOptions,
                     selection: $model.animationStyle,
@@ -541,13 +558,16 @@ struct RestSettingsView: View {
                     isGlass: isGlass,
                     wheelWidth: 112
                 )
+                .disabled(!model.showMenuBarIcon)
             }
         }
 
         SettingsCardSection("全屏使用", isGlass: isGlass) {
             SettingsRow(
                 "全屏时也提醒",
-                subtitle: "默认开启，适合全屏工作。临时看视频时可在菜单栏选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
+                subtitle: model.showMenuBarIcon
+                    ? "默认开启，适合全屏工作。临时看视频时可在菜单栏或右键刘海选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
+                    : "默认开启，适合全屏工作。临时看视频时可右键刘海选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
             ) {
                 SettingsToggle(isOn: $model.fullScreenRemindersEnabled, isGlass: isGlass)
             }

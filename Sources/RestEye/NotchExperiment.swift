@@ -265,7 +265,11 @@ struct NotchExperimentView: View {
     var onLater: (() -> Void)?
     var onRestComplete: (() -> Void)?
     private var contextMenuOpen = false
+    var contextMenuStateProvider: (() -> NotchContextMenuState)?
+    var onTogglePause: (() -> Void)?
+    var onToggleFullscreenPause: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onQuit: (() -> Void)?
     var showNotchShortcuts = false {
         didSet { playback?.showNotchShortcuts = showNotchShortcuts }
     }
@@ -312,10 +316,14 @@ struct NotchExperimentView: View {
     private func hostingView(playback: NotchPlayback, metrics: NotchMetrics, shaded: Bool) -> NSView {
         let (mascot, dogInk) = mascotProvider()
         let hosting = RestHostingView(rootView: NotchExperimentView(playback: playback, metrics: metrics, shaded: shaded, mascot: mascot, dogInk: dogInk))
+        hosting.contextMenuStateProvider = { [weak self] in self?.contextMenuStateProvider?() }
+        hosting.onTogglePause = { [weak self] in self?.onTogglePause?() }
+        hosting.onToggleFullscreenPause = { [weak self] in self?.onToggleFullscreenPause?() }
         hosting.onOpenSettings = { [weak self] in
             self?.onOpenSettings?()
             if !playback.session.running { self?.requestedClose = true }
         }
+        hosting.onQuit = { [weak self] in self?.onQuit?() }
         hosting.onMenuTracking = { [weak self] tracking in self?.contextMenuOpen = tracking }
         return hosting
     }
@@ -601,24 +609,70 @@ private final class RestPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+struct NotchContextMenuState {
+    let statusText: String
+    let isPaused: Bool
+    let isStatusWarning: Bool
+    let showsFullscreenPause: Bool
+    let isFullscreenTemporarilyPaused: Bool
+}
+
 private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMenuDelegate {
+    var contextMenuStateProvider: (() -> NotchContextMenuState?)?
+    var onTogglePause: (() -> Void)?
+    var onToggleFullscreenPause: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onQuit: (() -> Void)?
     var onMenuTracking: ((Bool) -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let settings = NSMenuItem(title: "打开设置…", action: #selector(openSettingsFromMenu), keyEquivalent: "")
-        settings.target = self
-        settings.isEnabled = true
-        menu.addItem(settings)
+        let state = contextMenuStateProvider?()
+
+        if let state {
+            let status = NSMenuItem(title: state.statusText, action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            let dotColor: NSColor = state.isStatusWarning ? .systemOrange : .systemGreen
+            let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+                .applying(.init(paletteColors: [dotColor]))
+            status.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(dotConfig)
+            menu.addItem(status)
+            menu.addItem(.separator())
+        }
+
+        let pauseTitle = (state?.isPaused == true) ? "继续提醒" : "暂停提醒"
+        let pauseIcon = (state?.isPaused == true) ? "play.circle" : "pause.circle"
+        menu.addItem(makeActionItem(title: pauseTitle, symbol: pauseIcon, action: #selector(togglePauseFromMenu)))
+
+        if let state, state.showsFullscreenPause {
+            let fsTitle = state.isFullscreenTemporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒"
+            let fsIcon = state.isFullscreenTemporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled"
+            menu.addItem(makeActionItem(title: fsTitle, symbol: fsIcon, action: #selector(toggleFullscreenPauseFromMenu)))
+        }
+
+        menu.addItem(makeActionItem(title: "打开设置…", symbol: "gearshape", action: #selector(openSettingsFromMenu)))
+        menu.addItem(.separator())
+        menu.addItem(makeActionItem(title: "退出休息一下", symbol: "power", action: #selector(quitFromMenu)))
+
         menu.delegate = self
         return menu
+    }
+    private func makeActionItem(title: String, symbol: String, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = true
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return item
     }
     override func rightMouseDown(with event: NSEvent) {
         if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
     }
+    @objc private func togglePauseFromMenu() { onTogglePause?() }
+    @objc private func toggleFullscreenPauseFromMenu() { onToggleFullscreenPause?() }
     @objc private func openSettingsFromMenu() { onOpenSettings?() }
+    @objc private func quitFromMenu() { onQuit?() }
     func menuWillOpen(_ menu: NSMenu) { onMenuTracking?(true) }
     func menuDidClose(_ menu: NSMenu) { onMenuTracking?(false) }
 }

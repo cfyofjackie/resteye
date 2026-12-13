@@ -105,8 +105,23 @@ struct CatView: View, Animatable {
         }
     }
     var onFullscreenSuppression: (() -> Void)?
+    @Published var showMenuBarIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showMenuBarIcon, forKey: "showMenuBarIcon")
+            if !showMenuBarIcon {
+                if placement != .notch { placement = .notch }
+                if !hoverEnabled { hoverEnabled = true }
+            }
+        }
+    }
     @Published var placement = ReminderPlacement(rawValue: UserDefaults.standard.string(forKey: "reminderPlacement") ?? "") ?? .notch {
-        didSet { UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement") }
+        didSet {
+            if !showMenuBarIcon && placement != .notch {
+                placement = .notch
+                return
+            }
+            UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement")
+        }
     }
     @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
@@ -156,6 +171,10 @@ struct CatView: View, Animatable {
         deadline = Date().addingTimeInterval(Double(initialInterval * 60))
         remaining = initialInterval * 60
         restartBlink()
+        if !showMenuBarIcon {
+            placement = .notch
+            hoverEnabled = true
+        }
         fullscreenPolicy.allowsReminders = fullScreenRemindersEnabled
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -453,6 +472,13 @@ struct ReminderView: View {
         model.$showNotchShortcuts
             .sink { [weak self] visible in self?.notchExperiment.showNotchShortcuts = visible }
             .store(in: &modelObservers)
+        model.$showMenuBarIcon
+            .sink { [weak self] visible in
+                guard let self else { return }
+                self.statusItem.isVisible = visible
+                if !visible { self.popover.performClose(nil) }
+            }
+            .store(in: &modelObservers)
         animationTimer = Timer.scheduledTimer(withTimeInterval: 9, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.animateCat() }
         }
@@ -484,7 +510,25 @@ struct ReminderView: View {
             self.model.restartBlink()
         }
         notchExperiment.longBreakDuration = { [weak self] in (self?.model.longBreakMinutes ?? 5) * 60 }
+        notchExperiment.contextMenuStateProvider = { [weak self] in
+            guard let self else {
+                return NotchContextMenuState(statusText: "休息一下", isPaused: false, isStatusWarning: false,
+                                             showsFullscreenPause: false, isFullscreenTemporarilyPaused: false)
+            }
+            self.model.refreshFullscreen()
+            let warning = self.model.paused || self.model.screenPolicy.unavailable || self.model.fullscreenPolicy.suppressesAutomaticReminders
+            return NotchContextMenuState(
+                statusText: self.model.statusText,
+                isPaused: self.model.paused,
+                isStatusWarning: warning,
+                showsFullscreenPause: self.model.fullscreenPolicy.isFullscreen && self.model.fullScreenRemindersEnabled,
+                isFullscreenTemporarilyPaused: self.model.fullscreenPolicy.temporarilyPaused
+            )
+        }
+        notchExperiment.onTogglePause = { [weak self] in self?.model.togglePause() }
+        notchExperiment.onToggleFullscreenPause = { [weak self] in self?.model.toggleFullscreenPause() }
         notchExperiment.onOpenSettings = { [weak self] in self?.openSettings() }
+        notchExperiment.onQuit = { NSApp.terminate(nil) }
         notchExperiment.restDuration = { [weak self] in self?.model.restDuration ?? 20 }
         notchExperiment.restActivity = { [weak self] in self?.model.restActivity.resolve() ?? .lookingAway }
         notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
@@ -622,7 +666,12 @@ struct ReminderView: View {
             return image
     }
     var animationGeneration = 0
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { openSettings() }
+        return true
+    }
     func animateCat(preview: Bool = false) {
+        guard model.showMenuBarIcon else { return }
         guard preview || !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         animationGeneration += 1
         let generation = animationGeneration
@@ -649,7 +698,7 @@ struct ReminderView: View {
         }
     }
     @objc func togglePopover() {
-        guard let button = statusItem.button else { return }
+        guard model.showMenuBarIcon, statusItem.isVisible, let button = statusItem.button else { return }
         model.refreshFullscreen()
         if popover.isShown {
             popover.performClose(nil)
