@@ -106,6 +106,7 @@ struct ChosenMascot: View {
     var body: some View {
         if kind == .cat { CatView(shaded: shaded, eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
         else if kind == .beagleConcept { BeagleView(eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
+        else if kind.isDogPack { DogPackView(kind: kind, eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
         else { DogView(kind: kind, color: dogColor, yellowFill: ink == .color, eyeOpen: eyeOpen, gaze: gaze, smile: smile, pointerOffset: pointerOffset) }
     }
 }

@@ -40,18 +40,53 @@ enum PickerInteractionStyle: String, CaseIterable, Identifiable {
 }
 
 private enum SettingsTab: String, CaseIterable, Identifiable {
-    case reminders, appearance
+    case reminders, mascot, display
     var id: String { rawValue }
     var title: String {
         switch self {
         case .reminders: return "提醒与休息"
-        case .appearance: return "外观与场景"
+        case .mascot: return "陪伴角色"
+        case .display: return "显示与场景"
         }
     }
     var systemImage: String {
         switch self {
         case .reminders: return "clock"
-        case .appearance: return "sparkles"
+        case .mascot: return "pawprint"
+        case .display: return "slider.horizontal.3"
+        }
+    }
+}
+
+private enum MascotCategory: String, CaseIterable, Identifiable {
+    case all, dogs, animals
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .dogs: return "狗狗"
+        case .animals: return "小动物"
+        }
+    }
+
+    func matches(_ kind: MascotKind) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .dogs:
+            switch kind {
+            case .golden, .beagleConcept, .bichon, .corgi, .husky, .frenchie, .poodle, .akita, .pug, .dalmatian, .borderCollie:
+                return true
+            default:
+                return false
+            }
+        case .animals:
+            switch kind {
+            case .cat, .elephant, .redPanda, .fox, .chick, .koala, .giantPanda, .deer, .tiger, .lion:
+                return true
+            default:
+                return false
+            }
         }
     }
 }
@@ -64,6 +99,7 @@ struct RestSettingsView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: SettingsTab = .reminders
+    @State private var selectedMascotCategory: MascotCategory = .all
 
     private var isGlass: Bool { themeStore.theme == .liquidGlass }
     private var isWheel: Bool { themeStore.pickerStyle != .nativeMenu }
@@ -157,10 +193,13 @@ struct RestSettingsView: View {
 
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 14) {
-                        if selectedTab == .reminders {
+                        switch selectedTab {
+                        case .reminders:
                             remindersSections
-                        } else {
-                            appearanceSections
+                        case .mascot:
+                            mascotSections
+                        case .display:
+                            displaySections
                         }
                     }
                     .padding(.horizontal, 22)
@@ -177,7 +216,7 @@ struct RestSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    if isWheel {
+                    if isWheel && selectedTab == .reminders {
                         Text("点击右侧胶囊弹出竖向磁吸滚轮，支持上下滑动")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -220,67 +259,11 @@ struct RestSettingsView: View {
 
     private var headerBar: some View {
         HStack(alignment: .center, spacing: 14) {
-            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
+            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack || model.mascot == .golden) ? 1 : 0)
                 .frame(width: 52, height: 42)
             SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
             Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 5) {
-                compactPillToggle(
-                    options: SettingsSurfaceTheme.allCases.map { ($0, $0.title) },
-                    selection: $themeStore.theme,
-                    helpText: "切换外观风格：纯黑白 / 液态玻璃"
-                )
-                compactPillToggle(
-                    options: PickerInteractionStyle.allCases.map { ($0, $0.title) },
-                    selection: $themeStore.pickerStyle,
-                    helpText: "切换选择交互：刻度滚轮 / 原生下拉"
-                )
-            }
         }
-    }
-
-    @ViewBuilder
-    private func compactPillToggle<Value: Hashable>(
-        options: [(Value, String)],
-        selection: Binding<Value>,
-        helpText: String
-    ) -> some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.0) { item in
-                let active = selection.wrappedValue == item.0
-                Button {
-                    selection.wrappedValue = item.0
-                } label: {
-                    Text(item.1)
-                        .font(.system(size: 10.5, weight: active ? .semibold : .regular))
-                        .foregroundStyle(themeToggleTextColor(active: active))
-                        .padding(.horizontal, 7.5)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(themeTogglePillColor(active: active))
-                        )
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(
-            Capsule(style: .continuous)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.065))
-        )
-        .help(helpText)
-    }
-
-    private func themeToggleTextColor(active: Bool) -> Color {
-        if !active { return .secondary }
-        return colorScheme == .dark ? Color(white: 0.08) : .white
-    }
-
-    private func themeTogglePillColor(active: Bool) -> Color {
-        if !active { return .clear }
-        return colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12)
     }
 
     @ViewBuilder
@@ -451,49 +434,130 @@ struct RestSettingsView: View {
         }
     }
 
-    // MARK: - Tab 2: 外观与场景
+    // MARK: - Tab 2: 陪伴角色
+
+    private var visibleMascots: [MascotKind] {
+        MascotKind.allCases.filter { kind in
+            (kind != .bichon || kind == model.mascot) && selectedMascotCategory.matches(kind)
+        }
+    }
+
+    private var currentMascotSubtitle: String {
+        MascotCategory.dogs.matches(model.mascot) ? "当前陪伴角色 · 狗狗" : "当前陪伴角色 · 小动物"
+    }
 
     @ViewBuilder
-    private var appearanceSections: some View {
-        SettingsCardSection(model.mascot == .cat ? "展示与小猫" : "展示与角色", isGlass: isGlass) {
-            SettingsRow("陪伴角色") {
-                let mascots = MascotKind.allCases.filter { $0 != .bichon || $0 == model.mascot }
+    private var mascotSections: some View {
+        // Fixed-height active mascot preview + contextual style control (zero vertical jump)
+        SettingsCardSection("当前角色", isGlass: isGlass) {
+            HStack(alignment: .center, spacing: 12) {
+                ChosenMascot(
+                    kind: model.mascot,
+                    ink: model.dogInk,
+                    shaded: model.shaded,
+                    eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack || model.mascot == .golden) ? 1 : 0
+                )
+                .frame(width: 46, height: 38)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.mascot.title)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(currentMascotSubtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                if model.mascot == .cat {
+                    SettingsSegmentControl(
+                        options: [(false, "平面"), (true, "柔和立体")],
+                        selection: $model.shaded,
+                        isGlass: isGlass
+                    )
+                } else if model.mascot == .golden || model.mascot == .bichon {
+                    SettingsSegmentControl(
+                        options: DogInk.allCases.map { ($0, $0.title) },
+                        selection: $model.dogInk,
+                        isGlass: isGlass
+                    )
+                }
+            }
+            .frame(minHeight: 40)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
+
+        // Categorized mascot gallery
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center) {
+                Text("选择角色（\(visibleMascots.count)）")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 6)
+                Spacer()
                 SettingsSegmentControl(
-                    options: mascots.map { ($0, $0.title) },
-                    selection: $model.mascot,
+                    options: MascotCategory.allCases.map { ($0, $0.title) },
+                    selection: $selectedMascotCategory,
                     isGlass: isGlass
                 )
             }
 
-            SettingsCardDivider(isGlass: isGlass)
+            mascotGalleryGrid
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(mascotGalleryCardFill)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(mascotGalleryCardBorder, lineWidth: 0.75)
+                )
+        }
+    }
 
-            // Fixed-height style row prevents vertical layout jumps when switching mascots.
-            SettingsRow("角色样式") {
-                Group {
-                    if model.mascot == .cat {
-                        SettingsSegmentControl(
-                            options: [(false, "平面"), (true, "柔和立体")],
-                            selection: $model.shaded,
-                            isGlass: isGlass
-                        )
-                    } else if model.mascot == .golden || model.mascot == .bichon {
-                        SettingsSegmentControl(
-                            options: DogInk.allCases.map { ($0, $0.title) },
-                            selection: $model.dogInk,
-                            isGlass: isGlass
-                        )
-                    } else {
-                        Text("默认样式")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+    private var mascotGalleryCardFill: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.54)
+        }
+        return colorScheme == .dark ? Color(white: 0.12) : Color.white
+    }
+
+    private var mascotGalleryCardBorder: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.75)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
+    }
+
+    private var mascotGalleryGrid: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+        return LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(visibleMascots) { kind in
+                MascotGridCell(
+                    kind: kind,
+                    selected: model.mascot == kind,
+                    dogInk: model.dogInk,
+                    shaded: model.shaded,
+                    isGlass: isGlass
+                ) {
+                    if model.mascot != kind {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            model.mascot = kind
+                        }
+                        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     }
                 }
-                .frame(minHeight: 26, alignment: .trailing)
             }
+        }
+    }
 
-            SettingsCardDivider(isGlass: isGlass)
+    // MARK: - Tab 3: 显示与场景
 
+    @ViewBuilder
+    private var displaySections: some View {
+        SettingsCardSection("展示方式", isGlass: isGlass) {
             SettingsRow(
                 "在菜单栏显示图标",
                 subtitle: model.showMenuBarIcon
@@ -588,6 +652,92 @@ struct RestSettingsView: View {
                 .padding(.vertical, 10)
             }
         }
+
+        SettingsCardSection("界面偏好", isGlass: isGlass) {
+            SettingsRow("界面风格") {
+                SettingsSegmentControl(
+                    options: SettingsSurfaceTheme.allCases.map { ($0, $0.title) },
+                    selection: $themeStore.theme,
+                    isGlass: isGlass
+                )
+            }
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow("选择交互") {
+                SettingsSegmentControl(
+                    options: PickerInteractionStyle.allCases.map { ($0, $0.title) },
+                    selection: $themeStore.pickerStyle,
+                    isGlass: isGlass
+                )
+            }
+        }
+    }
+}
+
+private struct MascotGridCell: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
+
+    let kind: MascotKind
+    let selected: Bool
+    let dogInk: DogInk
+    let shaded: Bool
+    let isGlass: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ChosenMascot(
+                    kind: kind,
+                    ink: dogInk,
+                    shaded: shaded,
+                    eyeOpen: (kind == .bichon || kind.isDogPack || kind == .golden) ? 1 : 0
+                )
+                .frame(width: 38, height: 32)
+                Text(kind.title)
+                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(cellFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(cellStroke, lineWidth: selected ? 1.25 : 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+
+    private var cellFill: Color {
+        if selected {
+            if isGlass {
+                return colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.82)
+            }
+            return colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+        }
+        if hovering {
+            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02)
+    }
+
+    private var cellStroke: Color {
+        if selected {
+            return colorScheme == .dark ? Color.white.opacity(0.50) : Color.black.opacity(0.38)
+        }
+        return hovering
+            ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
+            : .clear
     }
 }
 

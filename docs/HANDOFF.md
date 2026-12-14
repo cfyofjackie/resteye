@@ -30,14 +30,23 @@
 - **改动要点**：
   - [main.swift](../Sources/RestEye/main.swift)：新增 `ReminderModel.showMenuBarIcon`（默认 `true`，持久化）；关闭时隐藏 `statusItem` 并关闭弹窗、强制锁定 `placement = .notch` 与 `hoverEnabled = true`、停止无意义菜单栏图标动画；新增 `applicationShouldHandleReopen` 兜底（再次打开应用自动唤出设置窗口，防失联）。
   - [NotchExperiment.swift](../Sources/RestEye/NotchExperiment.swift)：刘海右键菜单升级为方案 A 原生 `NSMenu`（含绿/橙圆点只读状态倒计时、暂停/继续提醒、全屏动态临时暂停、打开设置、退出休息一下，全部配 SF Symbol 图标）。
-  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：在「外观与场景」新增「在菜单栏显示图标」开关；关闭时自动置灰并禁用「提醒位置」「鼠标移到刘海时展开」「菜单栏动作」并更新说明文案。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：在「显示与场景」新增「在菜单栏显示图标」开关；关闭时自动置灰并禁用「提醒位置」「鼠标移到刘海时展开」「菜单栏动作」并更新说明文案。
 - **验证结果**：
   - **编译与自动检查**：`swift build`（Debug）与 `swift build -c release`（Release）均零警告通过；`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`。
   - **独立本地试用包**：已构建并临时签名 `TestBuilds/menubar-icon-toggle-preview/Rest Eye Test.app`（Bundle ID：`local.rest-eye.menubar-toggle-test`，与正式版偏好隔离）。
   - **用户体验验收**：用户已在实机验收通过，已按授权合并到本地 `main`。
-- **下一步**：
-  1. 如需推送 `main` 到远程、打包正式版或发布新版本，待用户另行授权后执行。
-  2. 后续新任务（如小猫/小狗新动画）从最新 `main` 另开任务分支。
+
+### `cfyofjackie/feat/mascot-animation`（新增 8 只小狗与 9 只小动物角色包）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-mascot-animation`（基于 `main` `3ccabbd`）
+- **代码提交**（**已推送远程 `origin/cfyofjackie/feat/mascot-animation`，已合并进 `feat/settings-three-tabs` 联调**）：
+  - `fecd17d` — `Add 8 dogs and 9 animals with shared live-eye rig and mascot grid`
+    - **小狗组（8 只，小金毛保持原样不动）**：柯基（`corgi`）、哈士奇（`husky`）、法斗（`frenchie`）、贵宾犬（`poodle`）、秋田犬（`akita`）、巴哥犬（`pug`）、斑点狗（`dalmatian`，采用方案 A 暖浅灰白脸底凸显纯白眼白）、边牧（`borderCollie`，微提亮深毛并配浅色闭眼笑弧）。
+    - **小动物组（9 只）**：大象（`elephant`）、小熊猫（`redPanda`）、狐狸（`fox`）、小鸡（`chick`）、考拉（`koala`）、大熊猫（`giantPanda`，黑眼圈上配浅色闭眼笑弧）、小鹿（`deer`）、小老虎（`tiger`）、小狮子（`lion`）。
+    - **共享活眼骨架与设置页**：[DogPackView.swift](../Sources/RestEye/DogPackView.swift) 直接加载 `Sources/RestEye/Resources/Mascots/*.png`（17 张 480×400 高清无眼透明底图），在实测眼位叠加与小金毛一致的 `CatEyeOpening` + `MascotPupil` + 笑眼弧线。
+- **验证结果**：
+  - **编译与自动检查**：`swift build`、`swift build -c release`、`python3 Tests/check-screen-availability.py`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`ExtendedRestChecks` 全部 `PASS`。
+  - **用户体验验收**：用户已完成小狗组与小动物组测试版试用，并授权在 `feat/settings-three-tabs` 中与 `main`（含 `d3eaee8`）合并并重构为三标签页设置界面。
 
 ### `cfyofjackie/feat/notch-adjust`（刘海展开区专项更新）
 

@@ -31,6 +31,7 @@ struct MascotStage: View {
         switch mascot {
         case .golden: return 1.17
         case .beagleConcept: return 1.20
+        case _ where mascot.isDogPack: return 1.17
         default: return 1
         }
     }

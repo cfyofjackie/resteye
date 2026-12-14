@@ -288,7 +288,7 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0)
+                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0)
                     .frame(width: 44, height: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("休息一下")
@@ -423,7 +423,7 @@ struct ReminderView: View {
     @State private var visible = false
     var body: some View {
         VStack(spacing: 0) {
-            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: model.mascot == .bichon ? 1 : 0).frame(width: 104, height: 90).offset(y: visible ? 4 : -35).opacity(visible ? 1 : 0)
+            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0).frame(width: 104, height: 90).offset(y: visible ? 4 : -35).opacity(visible ? 1 : 0)
             VStack(spacing: 8) {
                 Text("让眼睛休息一下").font(.headline)
                 Text("看看远处，放松一会儿。") .font(.subheadline).foregroundStyle(.secondary)
@@ -618,13 +618,16 @@ struct ReminderView: View {
     func mascotImage(eyeHeight: CGFloat, lift: CGFloat = 0, angle: CGFloat = 0) -> NSImage {
         guard model.mascot != .cat else { return catImage(eyeHeight: eyeHeight, lift: lift, angle: angle) }
         let isBeagle = model.mascot == .beagleConcept
-        let mono = !isBeagle && model.dogInk == .monochrome
+        let isDogPack = model.mascot.isDogPack
+        let mono = !isBeagle && !isDogPack && model.dogInk == .monochrome
         let ink: Color = mono ? .black : Color(red: 0.12, green: 0.11, blue: 0.09)
         let eyeOpen = model.mascot == .golden ? CGFloat(0) : min(1, max(0, eyeHeight / 2))
         let smile = min(1, max(0, eyeHeight / 2))
         let view = Group {
             if isBeagle {
                 BeagleView(eyeOpen: 0, smile: smile)
+            } else if isDogPack {
+                DogPackView(kind: model.mascot, eyeOpen: eyeOpen, smile: smile)
             } else {
                 DogView(kind: model.mascot, color: ink, yellowFill: !mono, eyeOpen: eyeOpen, smile: smile)
             }
@@ -784,6 +787,43 @@ struct ReminderView: View {
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     #if DEBUG
+    if CommandLine.arguments.contains("--render-dog-pack") {
+        let pack: [MascotKind] = CommandLine.arguments.contains("--animals")
+            ? [.elephant, .redPanda, .fox, .chick, .koala, .giantPanda, .deer, .tiger, .lion]
+            : [.golden, .corgi, .husky, .frenchie, .poodle, .akita, .pug, .dalmatian, .borderCollie]
+        let outName = CommandLine.arguments.contains("--animals") ? "animal-pack-preview.png" : "dog-pack-preview.png"
+        let view = VStack(spacing: 18) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 24) {
+                    ForEach(0..<3, id: \.self) { col in
+                        let kind = pack[row * 3 + col]
+                        VStack(spacing: 8) {
+                            HStack(spacing: 10) {
+                                ChosenMascot(kind: kind, ink: .color, shaded: false, eyeOpen: 1, forceDarkSurface: true).frame(width: 96, height: 80)
+                                ChosenMascot(kind: kind, ink: .color, shaded: false, eyeOpen: 0, forceDarkSurface: true).frame(width: 72, height: 60)
+                                ChosenMascot(kind: kind, ink: .color, shaded: false, eyeOpen: 1, forceDarkSurface: true).frame(width: 24, height: 20)
+                            }
+                            Text(kind.title)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                        }
+                        .padding(12)
+                        .background(Color(white: 0.05), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.black)
+        try? FileManager.default.createDirectory(atPath: ".build/verification", withIntermediateDirectories: true)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        if let cg = renderer.cgImage {
+            try! NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])!
+                .write(to: URL(fileURLWithPath: ".build/verification/\(outName)"))
+        }
+        exit(0)
+    }
     if CommandLine.arguments.contains("--render-dog-fixtures") {
         let view = VStack(spacing: 20) {
             ForEach([MascotKind.golden, .beagleConcept, .bichon]) { kind in
