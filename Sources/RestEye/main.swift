@@ -82,15 +82,11 @@ struct CatView: View, Animatable {
     @Published var mascot: MascotKind = MascotKind(rawValue: UserDefaults.standard.string(forKey: "mascotKind") ?? "") ?? (Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? .golden : .cat) {
         didSet { UserDefaults.standard.set(mascot.rawValue, forKey: "mascotKind") }
     }
-    @Published var dogInk: DogInk = DogInk(rawValue: UserDefaults.standard.string(forKey: "dogInk") ?? "") ?? .color {
-        didSet { UserDefaults.standard.set(dogInk.rawValue, forKey: "dogInk") }
-    }
+    @Published var dogInk: DogInk = .color
     @Published var interval: Int {
         didSet { UserDefaults.standard.set(interval, forKey: "interval"); restart() }
     }
-    @Published var shaded: Bool {
-        didSet { UserDefaults.standard.set(shaded, forKey: "shaded") }
-    }
+    @Published var shaded: Bool = false
     @Published var paused = false
     @Published private(set) var screenPolicy = ScreenAvailabilityPolicy()
     private var screenMonitor: ScreenAvailabilityMonitor?
@@ -160,7 +156,6 @@ struct CatView: View, Animatable {
         let validIntervals = Array(stride(from: 10, through: 60, by: 5))
         let initialInterval = validIntervals.contains(saved) ? saved : 20
         interval = initialInterval
-        shaded = UserDefaults.standard.bool(forKey: "shaded")
         let savedDuration = UserDefaults.standard.integer(forKey: "restDuration")
         restDuration = [20, 30, 60].contains(savedDuration) ? savedDuration : 20
         let savedLongBreak = UserDefaults.standard.integer(forKey: "longBreakMinutes")

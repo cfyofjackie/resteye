@@ -58,39 +58,6 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
-private enum MascotCategory: String, CaseIterable, Identifiable {
-    case all, dogs, animals
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .all: return "全部"
-        case .dogs: return "狗狗"
-        case .animals: return "小动物"
-        }
-    }
-
-    func matches(_ kind: MascotKind) -> Bool {
-        switch self {
-        case .all:
-            return true
-        case .dogs:
-            switch kind {
-            case .golden, .beagleConcept, .bichon, .corgi, .husky, .frenchie, .poodle, .akita, .pug, .dalmatian, .borderCollie:
-                return true
-            default:
-                return false
-            }
-        case .animals:
-            switch kind {
-            case .cat, .elephant, .redPanda, .fox, .chick, .koala, .giantPanda, .deer, .tiger, .lion:
-                return true
-            default:
-                return false
-            }
-        }
-    }
-}
-
 struct RestSettingsView: View {
     @ObservedObject var model: ReminderModel
     @ObservedObject var themeStore: SettingsUIThemeStore
@@ -99,7 +66,6 @@ struct RestSettingsView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: SettingsTab = .reminders
-    @State private var selectedMascotCategory: MascotCategory = .all
 
     private var isGlass: Bool { themeStore.theme == .liquidGlass }
     private var isWheel: Bool { themeStore.pickerStyle != .nativeMenu }
@@ -438,97 +404,16 @@ struct RestSettingsView: View {
 
     private var visibleMascots: [MascotKind] {
         MascotKind.allCases.filter { kind in
-            (kind != .bichon || kind == model.mascot) && selectedMascotCategory.matches(kind)
+            kind != .bichon || kind == model.mascot
         }
-    }
-
-    private var currentMascotSubtitle: String {
-        MascotCategory.dogs.matches(model.mascot) ? "当前陪伴角色 · 狗狗" : "当前陪伴角色 · 小动物"
     }
 
     @ViewBuilder
     private var mascotSections: some View {
-        // Fixed-height active mascot preview + contextual style control (zero vertical jump)
-        SettingsCardSection("当前角色", isGlass: isGlass) {
-            HStack(alignment: .center, spacing: 12) {
-                ChosenMascot(
-                    kind: model.mascot,
-                    ink: model.dogInk,
-                    shaded: model.shaded,
-                    eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack || model.mascot == .golden) ? 1 : 0
-                )
-                .frame(width: 46, height: 38)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.mascot.title)
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(currentMascotSubtitle)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 8)
-
-                if model.mascot == .cat {
-                    SettingsSegmentControl(
-                        options: [(false, "平面"), (true, "柔和立体")],
-                        selection: $model.shaded,
-                        isGlass: isGlass
-                    )
-                } else if model.mascot == .golden || model.mascot == .bichon {
-                    SettingsSegmentControl(
-                        options: DogInk.allCases.map { ($0, $0.title) },
-                        selection: $model.dogInk,
-                        isGlass: isGlass
-                    )
-                }
-            }
-            .frame(minHeight: 40)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-        }
-
-        // Categorized mascot gallery
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center) {
-                Text("选择角色（\(visibleMascots.count)）")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 6)
-                Spacer()
-                SettingsSegmentControl(
-                    options: MascotCategory.allCases.map { ($0, $0.title) },
-                    selection: $selectedMascotCategory,
-                    isGlass: isGlass
-                )
-            }
-
+        SettingsCardSection("全部（\(visibleMascots.count)）", isGlass: isGlass) {
             mascotGalleryGrid
                 .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(mascotGalleryCardFill)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(mascotGalleryCardBorder, lineWidth: 0.75)
-                )
         }
-    }
-
-    private var mascotGalleryCardFill: Color {
-        if isGlass {
-            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.54)
-        }
-        return colorScheme == .dark ? Color(white: 0.12) : Color.white
-    }
-
-    private var mascotGalleryCardBorder: Color {
-        if isGlass {
-            return colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.75)
-        }
-        return colorScheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
     }
 
     private var mascotGalleryGrid: some View {
