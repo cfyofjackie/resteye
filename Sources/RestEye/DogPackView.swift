@@ -14,15 +14,25 @@ private enum DogPackAssets {
 
     static func image(named name: String) -> NSImage? {
         if let hit = cache[name] { return hit }
-        let candidates: [URL?] = [
+        let mainCandidates: [URL?] = [
             Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Resources/Mascots"),
             Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Mascots"),
-            Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Resources/Mascots"),
-            Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Mascots"),
             Bundle.main.resourceURL?.appendingPathComponent("RestEye_RestEye.bundle/Contents/Resources/Resources/Mascots/\(name).png"),
             Bundle.main.resourceURL?.appendingPathComponent("RestEye_RestEye.bundle/Resources/Mascots/\(name).png")
         ]
-        for url in candidates.compactMap({ $0 }) {
+        for url in mainCandidates.compactMap({ $0 }) {
+            if let img = NSImage(contentsOf: url) {
+                cache[name] = img
+                return img
+            }
+        }
+        // Only touch SwiftPM's Bundle.module (which traps if the resource bundle is missing)
+        // when the image was not already found inside the packaged .app bundle.
+        let moduleCandidates: [URL?] = [
+            Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Resources/Mascots"),
+            Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Mascots")
+        ]
+        for url in moduleCandidates.compactMap({ $0 }) {
             if let img = NSImage(contentsOf: url) {
                 cache[name] = img
                 return img
