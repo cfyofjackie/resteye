@@ -3,8 +3,8 @@
 ## 当前发布
 
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
-- [v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1) 指向 `ad2c3a7`，安装附件有通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.2.1-macOS.dmg`）和 ZIP（`RestEye-0.2.1-macOS.zip`）。已验证匿名下载及 SHA-256 文件一致性。
-- 历史版本：[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
+- [v0.3.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.0)：包含 20 只陪伴角色、三标签页设置界面、可隐藏菜单栏图标 + 完整原生刘海右键菜单，以及全量后端计时/状态机/面板生命周期重构；安装附件为通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.3.0-macOS.dmg`）和 ZIP（`RestEye-0.3.0-macOS.zip`）。
+- 历史版本：[v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1)（`ad2c3a7`）、[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
 
 ## Orca 新会话
