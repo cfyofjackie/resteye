@@ -9,6 +9,11 @@ struct ScreenAvailabilityState: Equatable {
     var unavailable: Bool {
         systemSleeping || displaysSleeping || screenLocked || sessionInactive
     }
+
+    mutating func updateSession(screenLocked: Bool?, onConsole: Bool?) {
+        if let screenLocked { self.screenLocked = screenLocked }
+        if let onConsole { sessionInactive = !onConsole }
+    }
 }
 
 struct ScreenAvailabilityPolicy {

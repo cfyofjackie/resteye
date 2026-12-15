@@ -58,10 +58,8 @@ import CoreGraphics
     func refresh() {
         if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
             // This lock flag is a macOS implementation detail, not a documented key.
-            state.screenLocked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
-            if let onConsole = session[kCGSessionOnConsoleKey] as? Bool {
-                state.sessionInactive = !onConsole
-            }
+            state.updateSession(screenLocked: session["CGSSessionScreenIsLocked"] as? Bool,
+                                onConsole: session[kCGSessionOnConsoleKey] as? Bool)
         }
         if let asleep = Self.allDisplaysSleeping() { state.displaysSleeping = asleep }
         onChange(state)
@@ -71,7 +69,7 @@ import CoreGraphics
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return nil }
         var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return nil }
+        guard CGGetOnlineDisplayList(count, &displays, &count) == .success, count > 0 else { return nil }
         // An awake external display still permits normal use with the lid closed.
         return displays.prefix(Int(count)).allSatisfy { CGDisplayIsAsleep($0) != 0 }
     }

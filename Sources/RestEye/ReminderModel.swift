@@ -1,0 +1,210 @@
+import AppKit
+import Combine
+
+@MainActor final class ReminderModel: ObservableObject {
+    @Published var mascot: MascotKind = MascotKind(rawValue: UserDefaults.standard.string(forKey: "mascotKind") ?? "") ?? (Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? .golden : .cat) {
+        didSet { UserDefaults.standard.set(mascot.rawValue, forKey: "mascotKind") }
+    }
+    let dogInk: DogInk = .color
+    @Published var interval: Int {
+        didSet { UserDefaults.standard.set(interval, forKey: "interval"); restart() }
+    }
+    let shaded = false
+    @Published var paused = false
+    @Published private(set) var screenPolicy = ScreenAvailabilityPolicy()
+    private var screenMonitor: ScreenAvailabilityMonitor?
+    var onScreenUnavailable: (() -> Void)?
+    @Published private(set) var fullscreenPolicy = FullscreenReminderPolicy()
+    @Published var fullScreenRemindersEnabled = UserDefaults.standard.object(forKey: "fullScreenRemindersEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(fullScreenRemindersEnabled, forKey: "fullScreenRemindersEnabled")
+            let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
+            fullscreenPolicy.allowsReminders = fullScreenRemindersEnabled
+            applyFullscreenTransition(wasSuppressed: wasSuppressed)
+        }
+    }
+    var onFullscreenSuppression: (() -> Void)?
+    @Published var showMenuBarIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showMenuBarIcon, forKey: "showMenuBarIcon")
+            if !showMenuBarIcon {
+                if placement != .notch { placement = .notch }
+                if !hoverEnabled { hoverEnabled = true }
+            }
+        }
+    }
+    @Published var placement = ReminderPlacement(rawValue: UserDefaults.standard.string(forKey: "reminderPlacement") ?? "") ?? .notch {
+        didSet {
+            if !showMenuBarIcon && placement != .notch {
+                placement = .notch
+                return
+            }
+            UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement")
+        }
+    }
+    @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
+    }
+    @Published var blinkInterval: Int {
+        didSet { UserDefaults.standard.set(blinkInterval, forKey: "blinkInterval"); restartBlink() }
+    }
+    @Published var blinkRemaining = 300
+    private var blinkClock = BlinkReminderClock()
+    var onBlinkDue: (() -> Bool)?
+    @Published var restDuration: Int {
+        didSet { UserDefaults.standard.set(restDuration, forKey: "restDuration") }
+    }
+    @Published var longBreakMinutes: Int {
+        didSet { UserDefaults.standard.set(longBreakMinutes, forKey: "longBreakMinutes") }
+    }
+    @Published var restActivity = EyeRestChoice(rawValue: UserDefaults.standard.string(forKey: "restActivity") ?? "") ?? .lookingAway {
+        didSet { UserDefaults.standard.set(restActivity.rawValue, forKey: "restActivity") }
+    }
+    @Published var hoverEnabled = UserDefaults.standard.object(forKey: "hoverEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hoverEnabled, forKey: "hoverEnabled") }
+    }
+    @Published var showNotchShortcuts = UserDefaults.standard.bool(forKey: "showNotchShortcuts") {
+        didSet { UserDefaults.standard.set(showNotchShortcuts, forKey: "showNotchShortcuts") }
+    }
+    @Published var animationStyle = 0 {
+        didSet { UserDefaults.standard.set(animationStyle, forKey: "animationStyle") }
+    }
+    @Published var remaining = 0
+    private var deadline: CountdownDeadline
+    private var timer: Timer?
+    var onDue: (() -> Void)?
+
+    init(monitorScreen: Bool = true) {
+        let saved = UserDefaults.standard.integer(forKey: "interval")
+        let validIntervals = Array(stride(from: 10, through: 60, by: 5))
+        let initialInterval = validIntervals.contains(saved) ? saved : 20
+        interval = initialInterval
+        let savedDuration = UserDefaults.standard.integer(forKey: "restDuration")
+        restDuration = [20, 30, 60].contains(savedDuration) ? savedDuration : 20
+        let savedLongBreak = UserDefaults.standard.integer(forKey: "longBreakMinutes")
+        longBreakMinutes = [3, 5, 10].contains(savedLongBreak) ? savedLongBreak : 5
+        let savedBlink = UserDefaults.standard.integer(forKey: "blinkInterval")
+        blinkInterval = [3, 5, 10].contains(savedBlink) ? savedBlink : 5
+        animationStyle = min(2, max(0, UserDefaults.standard.integer(forKey: "animationStyle")))
+        deadline = CountdownDeadline(seconds: Double(initialInterval * 60))
+        remaining = initialInterval * 60
+        restartBlink()
+        if !showMenuBarIcon {
+            placement = .notch
+            hoverEnabled = true
+        }
+        fullscreenPolicy.allowsReminders = fullScreenRemindersEnabled
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        if monitorScreen {
+            screenMonitor = ScreenAvailabilityMonitor { [weak self] state in self?.updateScreenAvailability(state) }
+        }
+    }
+
+    deinit { timer?.invalidate() }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        screenMonitor = nil
+    }
+
+    func updateScreenAvailability(_ state: ScreenAvailabilityState) {
+        guard state != screenPolicy.state else { return }
+        switch screenPolicy.update(state) {
+        case .suspended: onScreenUnavailable?()
+        case .resumed:
+            // This is a new work period, not time owed from before the break.
+            // Keep the independent manual pause flag untouched.
+            restart(); restartBlink()
+        case .unchanged: break
+        }
+    }
+    func tick() { tick(at: nil) }
+    func tick(now: Date) { tick(at: now) }
+
+    private func tick(at now: Date?) {
+        screenMonitor?.refresh()
+        guard !screenPolicy.unavailable else { return }
+        refreshFullscreen()
+        guard !fullscreenPolicy.suppressesAutomaticReminders else { return }
+        guard !paused else { return }
+        remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
+        if remaining == 0 {
+            restart(at: now)
+            restartBlink(at: now)
+            onDue?()
+            return // A look-away reminder takes priority over a simultaneous blink reminder.
+        }
+        guard blinkEnabled else { return }
+        blinkRemaining = blinkClock.remaining(at: now)
+        if blinkRemaining == 0 {
+            if onBlinkDue?() == true {
+                restartBlink(at: now)
+            } else {
+                blinkRemaining = 30
+                blinkClock.postpone(seconds: 30, at: now)
+            }
+        }
+    }
+    func refreshFullscreen() {
+        // Keep the underlying full-screen state while our quick menu/settings is active.
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        let applicationPID = FullscreenDetector.fullscreenApplicationPID()
+        guard applicationPID != fullscreenPolicy.applicationPID else { return }
+        let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
+        fullscreenPolicy.update(applicationPID: applicationPID)
+        applyFullscreenTransition(wasSuppressed: wasSuppressed)
+        if CommandLine.arguments.contains("--trace-fullscreen") {
+            print("Fullscreen detected: \(fullscreenPolicy.isFullscreen); auto reminders suppressed: \(fullscreenPolicy.suppressesAutomaticReminders)")
+            fflush(stdout)
+        }
+    }
+    func toggleFullscreenPause() {
+        let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
+        fullscreenPolicy.toggleTemporaryPause()
+        applyFullscreenTransition(wasSuppressed: wasSuppressed)
+    }
+    private func applyFullscreenTransition(wasSuppressed: Bool) {
+        let suppressed = fullscreenPolicy.suppressesAutomaticReminders
+        guard wasSuppressed != suppressed else { return }
+        restart(); restartBlink()
+        if suppressed { onFullscreenSuppression?() }
+    }
+    var statusText: String {
+        if paused { return "提醒已暂停" }
+        if screenPolicy.unavailable { return "屏幕休息期间已暂停提醒" }
+        if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
+        return "下次提醒还有 \(countdown)"
+    }
+    func restartBlink() { restartBlink(at: nil) }
+
+    private func restartBlink(at now: Date?) {
+        blinkRemaining = blinkInterval * 60
+        blinkClock.postpone(seconds: blinkRemaining, at: now)
+    }
+    func restart() { restart(at: nil) }
+
+    private func restart(at now: Date?) {
+        resetRestCountdown(seconds: interval * 60, at: now)
+    }
+
+    private func resetRestCountdown(seconds: Int, at now: Date? = nil) {
+        remaining = seconds
+        deadline = CountdownDeadline(seconds: Double(seconds), now: now)
+    }
+    func snooze() {
+        paused = false
+        restartBlink()
+        resetRestCountdown(seconds: 5 * 60)
+    }
+    func togglePause() {
+        paused.toggle()
+        if !paused {
+            resetRestCountdown(seconds: remaining)
+            blinkClock.postpone(seconds: blinkRemaining)
+        }
+    }
+    var countdown: String { String(format: "%02d:%02d", remaining / 60, remaining % 60) }
+}

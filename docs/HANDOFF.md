@@ -22,6 +22,20 @@
 
 ## 最近交接
 
+### `refactor/backend-audit`（后端提醒计时、状态机与面板生命周期重构）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`（基于本地 `main` `0550071`，**已快进合并到本地 `main`，尚未推送远程**）。
+- **协作与边界**：通过 Codex CLI（`gpt-6.2-sol`，中档推理，替我审查模式）完成纯后端重构与死代码清理；严格保持前端视图、偏好键、`MascotMotion` 与刘海展开/收回动画与 `main`（`0550071`）完全一致。
+- **改动要点**：
+  - `ReminderModel` 从 [main.swift](../Sources/RestEye/main.swift) 独立拆出至 [ReminderModel.swift](../Sources/RestEye/ReminderModel.swift)，屏幕可用性检查直接编译生产源码。
+  - 休息、眨眼和自动提醒统一改用单调时钟 `CountdownDeadline`，兼容既有 `Date` 测试调用。
+  - 修复 1 项 P1 + 8 项 P2 后端问题：无刘海屏/合盖外接屏动态恢复菜单栏图标兜底（不改写用户偏好）、锁屏采样缺少字段时不覆盖锁屏通知状态、全屏临时暂停按前台应用 PID 隔离、全屏自动提醒策略不误杀手动休息、菜单栏隐藏休息面板可恢复、关闭中面板接续最新手动请求、统一停机清理监听器/计时器/面板，并清理死代码。
+- **验证结果**：
+  - **编译与自动检查**：`swift build -c release` 零警告通过；`Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks` 全部 `PASS`。
+  - **本地试用包**：已重新构建并临时签名 `TestBuilds/Rest Eye Beta.app`（`local.rest-eye.beta`，含全部 17 张角色底图）。
+  - **待验收项**：合盖外接无刘海屏、跨应用切换全屏等后端边界场景的实机验收；刘海静止态角落小弯钩留待后续独立小分支单独排查，不混入本轮后端重构。
+- **下一步**：待后续确认发布时机后，再统一推送本地 `main` 到远程或打新版本标签。
+
 ### `feat/menubar-icon-toggle`（可隐藏菜单栏图标 + 刘海完整右键菜单）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-menubar-icon-toggle`（基于最新 `main` `3ccabbd`）。

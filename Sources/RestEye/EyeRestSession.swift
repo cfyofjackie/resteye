@@ -24,41 +24,62 @@ struct EyeRestSession {
     private(set) var phase: Phase = .invitation
     private(set) var activity: EyeRestActivity = .lookingAway
     private(set) var remaining = 20
-    private var deadline: Date?
+    private var deadline: CountdownDeadline?
     private(set) var preparedDuration = 20
     var running: Bool { phase == .preparing || phase == .lookingAway || phase == .closedEyes || phase == .awayFromScreen || phase == .blinking }
 
-    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date = Date()) {
+    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int = 20) {
+        prepare(activity: activity, duration: duration, at: nil)
+    }
+
+    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date) {
+        prepare(activity: activity, duration: duration, at: now)
+    }
+
+    private mutating func prepare(activity: EyeRestActivity, duration: Int, at now: Date?) {
         guard phase == .invitation else { return }
         self.activity = activity
         preparedDuration = Self.duration(for: activity, requested: duration)
         phase = .preparing
         remaining = 3
-        deadline = now.addingTimeInterval(3)
+        deadline = CountdownDeadline(seconds: 3, now: now)
     }
 
-    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date = Date()) {
+    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int = 20) {
+        start(blinking: blinking, activity: activity, duration: duration, at: nil)
+    }
+
+    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date) {
+        start(blinking: blinking, activity: activity, duration: duration, at: now)
+    }
+
+    private mutating func start(blinking: Bool, activity: EyeRestActivity, duration: Int, at now: Date?) {
         guard !running || phase == .preparing else { return }
         self.activity = activity
         phase = blinking ? .blinking : Self.firstPhase(for: activity)
         remaining = blinking ? 6 : Self.duration(for: activity, requested: duration)
-        deadline = now.addingTimeInterval(Double(remaining))
+        deadline = CountdownDeadline(seconds: Double(remaining), now: now)
     }
+
     // Only completed rest timers notify; blink demos and cancellation stay silent.
-    mutating func tick(now: Date = Date()) -> Bool {
+    mutating func tick() -> Bool { tick(at: nil) }
+    mutating func tick(now: Date) -> Bool { tick(at: now) }
+
+    private mutating func tick(at now: Date?) -> Bool {
         guard running, let deadline = deadline else { return false }
-        if phase == .preparing, now >= deadline {
+        let secondsLeft = deadline.secondsLeft(now: now)
+        if phase == .preparing, secondsLeft <= 0 {
             phase = Self.firstPhase(for: activity)
-            self.deadline = deadline.addingTimeInterval(Double(preparedDuration))
-            return tick(now: now)
+            self.deadline = deadline.advanced(by: Double(preparedDuration))
+            return tick(at: now)
         }
-        if activity == .combined, phase == .lookingAway, now >= deadline {
+        if activity == .combined, phase == .lookingAway, secondsLeft <= 0 {
             phase = .closedEyes
-            self.deadline = deadline.addingTimeInterval(10)
-            return tick(now: now)
+            self.deadline = deadline.advanced(by: 10)
+            return tick(at: now)
         }
         let wasResting = phase == .lookingAway || phase == .closedEyes || phase == .awayFromScreen
-        remaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
+        remaining = max(0, Int(ceil(secondsLeft)))
         if remaining == 0 { phase = .finished; self.deadline = nil; return wasResting }
         return false
     }

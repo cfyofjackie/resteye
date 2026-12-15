@@ -78,189 +78,6 @@ struct CatView: View, Animatable {
     }
 }
 
-@MainActor final class ReminderModel: ObservableObject {
-    @Published var mascot: MascotKind = MascotKind(rawValue: UserDefaults.standard.string(forKey: "mascotKind") ?? "") ?? (Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? .golden : .cat) {
-        didSet { UserDefaults.standard.set(mascot.rawValue, forKey: "mascotKind") }
-    }
-    @Published var dogInk: DogInk = .color
-    @Published var interval: Int {
-        didSet { UserDefaults.standard.set(interval, forKey: "interval"); restart() }
-    }
-    @Published var shaded: Bool = false
-    @Published var paused = false
-    @Published private(set) var screenPolicy = ScreenAvailabilityPolicy()
-    private var screenMonitor: ScreenAvailabilityMonitor?
-    var onScreenUnavailable: (() -> Void)?
-    @Published private(set) var fullscreenPolicy = FullscreenReminderPolicy()
-    @Published var fullScreenRemindersEnabled = UserDefaults.standard.object(forKey: "fullScreenRemindersEnabled") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(fullScreenRemindersEnabled, forKey: "fullScreenRemindersEnabled")
-            let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
-            fullscreenPolicy.allowsReminders = fullScreenRemindersEnabled
-            applyFullscreenTransition(wasSuppressed: wasSuppressed)
-        }
-    }
-    var onFullscreenSuppression: (() -> Void)?
-    @Published var showMenuBarIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(showMenuBarIcon, forKey: "showMenuBarIcon")
-            if !showMenuBarIcon {
-                if placement != .notch { placement = .notch }
-                if !hoverEnabled { hoverEnabled = true }
-            }
-        }
-    }
-    @Published var placement = ReminderPlacement(rawValue: UserDefaults.standard.string(forKey: "reminderPlacement") ?? "") ?? .notch {
-        didSet {
-            if !showMenuBarIcon && placement != .notch {
-                placement = .notch
-                return
-            }
-            UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement")
-        }
-    }
-    @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
-    }
-    @Published var blinkInterval: Int {
-        didSet { UserDefaults.standard.set(blinkInterval, forKey: "blinkInterval"); restartBlink() }
-    }
-    @Published var blinkRemaining = 300
-    private var blinkClock = BlinkReminderClock()
-    var onBlinkDue: (() -> Bool)?
-    @Published var restDuration: Int {
-        didSet { UserDefaults.standard.set(restDuration, forKey: "restDuration") }
-    }
-    @Published var longBreakMinutes: Int {
-        didSet { UserDefaults.standard.set(longBreakMinutes, forKey: "longBreakMinutes") }
-    }
-    @Published var restActivity = EyeRestChoice(rawValue: UserDefaults.standard.string(forKey: "restActivity") ?? "") ?? .lookingAway {
-        didSet { UserDefaults.standard.set(restActivity.rawValue, forKey: "restActivity") }
-    }
-    @Published var hoverEnabled = UserDefaults.standard.object(forKey: "hoverEnabled") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(hoverEnabled, forKey: "hoverEnabled") }
-    }
-    @Published var showNotchShortcuts = UserDefaults.standard.bool(forKey: "showNotchShortcuts") {
-        didSet { UserDefaults.standard.set(showNotchShortcuts, forKey: "showNotchShortcuts") }
-    }
-    @Published var animationStyle = 0 {
-        didSet { UserDefaults.standard.set(animationStyle, forKey: "animationStyle") }
-    }
-    @Published var remaining = 0
-    private var deadline: Date
-    private var timer: Timer?
-    var onDue: (() -> Void)?
-
-    init(monitorScreen: Bool = true) {
-        let saved = UserDefaults.standard.integer(forKey: "interval")
-        let validIntervals = Array(stride(from: 10, through: 60, by: 5))
-        let initialInterval = validIntervals.contains(saved) ? saved : 20
-        interval = initialInterval
-        let savedDuration = UserDefaults.standard.integer(forKey: "restDuration")
-        restDuration = [20, 30, 60].contains(savedDuration) ? savedDuration : 20
-        let savedLongBreak = UserDefaults.standard.integer(forKey: "longBreakMinutes")
-        longBreakMinutes = [3, 5, 10].contains(savedLongBreak) ? savedLongBreak : 5
-        let savedBlink = UserDefaults.standard.integer(forKey: "blinkInterval")
-        blinkInterval = [3, 5, 10].contains(savedBlink) ? savedBlink : 5
-        animationStyle = min(2, max(0, UserDefaults.standard.integer(forKey: "animationStyle")))
-        deadline = Date().addingTimeInterval(Double(initialInterval * 60))
-        remaining = initialInterval * 60
-        restartBlink()
-        if !showMenuBarIcon {
-            placement = .notch
-            hoverEnabled = true
-        }
-        fullscreenPolicy.allowsReminders = fullScreenRemindersEnabled
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
-        if monitorScreen {
-            screenMonitor = ScreenAvailabilityMonitor { [weak self] state in self?.updateScreenAvailability(state) }
-        }
-    }
-    func updateScreenAvailability(_ state: ScreenAvailabilityState) {
-        guard state != screenPolicy.state else { return }
-        switch screenPolicy.update(state) {
-        case .suspended: onScreenUnavailable?()
-        case .resumed:
-            // This is a new work period, not time owed from before the break.
-            // Keep the independent manual pause flag untouched.
-            restart(); restartBlink()
-        case .unchanged: break
-        }
-    }
-    func tick(now: Date = Date()) {
-        screenMonitor?.refresh()
-        guard !screenPolicy.unavailable else { return }
-        refreshFullscreen()
-        guard !fullscreenPolicy.suppressesAutomaticReminders else { return }
-        guard !paused else { return }
-        remaining = max(0, Int(ceil(deadline.timeIntervalSince(now))))
-        if remaining == 0 {
-            restart(); restartBlink(); onDue?()
-            return // A look-away reminder takes priority over a simultaneous blink reminder.
-        }
-        guard blinkEnabled else { return }
-        blinkRemaining = blinkClock.remaining(now: now)
-        if blinkRemaining == 0 {
-            if onBlinkDue?() == true { restartBlink() }
-            else { blinkRemaining = 30; blinkClock.postpone(seconds: 30) }
-        }
-    }
-    func refreshFullscreen() {
-        // Keep the underlying full-screen state while our quick menu/settings is active.
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        let fullscreen = FullscreenDetector.isFullscreen()
-        guard fullscreen != fullscreenPolicy.isFullscreen else { return }
-        let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
-        fullscreenPolicy.update(fullscreen: fullscreen)
-        applyFullscreenTransition(wasSuppressed: wasSuppressed)
-        if CommandLine.arguments.contains("--trace-fullscreen") {
-            print("Fullscreen detected: \(fullscreen); auto reminders suppressed: \(fullscreenPolicy.suppressesAutomaticReminders)")
-            fflush(stdout)
-        }
-    }
-    func toggleFullscreenPause() {
-        let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
-        fullscreenPolicy.toggleTemporaryPause()
-        applyFullscreenTransition(wasSuppressed: wasSuppressed)
-    }
-    private func applyFullscreenTransition(wasSuppressed: Bool) {
-        let suppressed = fullscreenPolicy.suppressesAutomaticReminders
-        guard wasSuppressed != suppressed else { return }
-        restart(); restartBlink()
-        if suppressed { onFullscreenSuppression?() }
-    }
-    var statusText: String {
-        if paused { return "提醒已暂停" }
-        if screenPolicy.unavailable { return "屏幕休息期间已暂停提醒" }
-        if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
-        return "下次提醒还有 \(countdown)"
-    }
-    func restartBlink() {
-        blinkRemaining = blinkInterval * 60
-        blinkClock.reset(minutes: blinkInterval)
-    }
-    func restart() {
-        remaining = interval * 60
-        deadline = Date().addingTimeInterval(Double(remaining))
-    }
-    func snooze() {
-        paused = false
-        restartBlink()
-        remaining = 5 * 60
-        deadline = Date().addingTimeInterval(Double(remaining))
-    }
-    func togglePause() {
-        paused.toggle()
-        if !paused {
-            deadline = Date().addingTimeInterval(Double(remaining))
-            blinkClock.postpone(seconds: blinkRemaining)
-        }
-    }
-    var countdown: String { String(format: "%02d:%02d", remaining / 60, remaining % 60) }
-}
-
 struct MenuView: View {
     @ObservedObject var model: ReminderModel
     @ObservedObject var themeStore: SettingsUIThemeStore
@@ -411,40 +228,13 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
 }
 
-struct ReminderView: View {
-    @ObservedObject var model: ReminderModel
-    var rest: () -> Void
-    var later: () -> Void
-    @State private var visible = false
-    var body: some View {
-        VStack(spacing: 0) {
-            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0).frame(width: 104, height: 90).offset(y: visible ? 4 : -35).opacity(visible ? 1 : 0)
-            VStack(spacing: 8) {
-                Text("让眼睛休息一下").font(.headline)
-                Text("看看远处，放松一会儿。") .font(.subheadline).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Button("稍后提醒", action: later)
-                    Button("休息一下", action: rest).keyboardShortcut(.defaultAction)
-                }.padding(.top, 5)
-            }.padding(.horizontal, 18).padding(.bottom, 18).padding(.top, 8)
-        }
-        .frame(width: 246)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.35)))
-        .onAppear { withAnimation(.spring(response: 0.65, dampingFraction: 0.8)) { visible = true } }
-    }
-}
-
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let model = ReminderModel(monitorScreen: !CommandLine.arguments.contains("--isolated-test"))
     let themeStore = SettingsUIThemeStore()
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = NSPopover()
-    var panel: NSPanel?
-    var dismissWork: DispatchWorkItem?
     var animationTimer: Timer?
-    private var outsideClickMonitor: Any?
-    private var localClickMonitor: Any?
+    private let popoverClicks = OutsideClickMonitors()
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
     private var modelObservers = Set<AnyCancellable>()
@@ -456,10 +246,10 @@ struct ReminderView: View {
             button.target = self; button.action = #selector(togglePopover)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        Publishers.CombineLatest(model.$mascot, model.$dogInk)
+        model.$mascot
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _, _ in
+            .sink { [weak self] _ in
                 guard let self else { return }
                 self.animationGeneration += 1
                 self.statusItem.button?.image = self.mascotImage(eyeHeight: 2)
@@ -468,14 +258,10 @@ struct ReminderView: View {
             .sink { [weak self] visible in self?.notchExperiment.showNotchShortcuts = visible }
             .store(in: &modelObservers)
         model.$showMenuBarIcon
-            .sink { [weak self] visible in
-                guard let self else { return }
-                self.statusItem.isVisible = visible
-                if !visible { self.popover.performClose(nil) }
-            }
+            .sink { [weak self] visible in self?.updateStatusItemVisibility(preference: visible) }
             .store(in: &modelObservers)
         animationTimer = Timer.scheduledTimer(withTimeInterval: 9, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.animateCat() }
+            MainActor.assumeIsolated { self?.animateCat() }
         }
         popover.behavior = .transient
         popover.delegate = self
@@ -487,12 +273,13 @@ struct ReminderView: View {
             guard let self, !self.notchExperiment.isRestRunning else { return }
             self.showReminder()
         }
-        model.onFullscreenSuppression = { [weak self] in self?.notchExperiment.suspendPresentation() }
+        model.onFullscreenSuppression = { [weak self] in self?.notchExperiment.suspendAutomaticPresentation() }
         model.onScreenUnavailable = { [weak self] in
-            self?.popover.performClose(nil)
             self?.notchExperiment.suspendPresentation()
+            self?.popover.performClose(nil)
         }
         notchExperiment.canPresent = { [weak self] in self?.model.screenPolicy.unavailable == false }
+        notchExperiment.canPresentAutomatically = { [weak self] in self?.model.fullscreenPolicy.suppressesAutomaticReminders == false }
         model.onBlinkDue = { [weak self] in
             guard !CommandLine.arguments.contains("--isolated-test") else { return false }
             guard let self = self, !self.popover.isShown, self.settingsWindow?.isKeyWindow != true else { return false }
@@ -529,7 +316,7 @@ struct ReminderView: View {
         notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
         notchExperiment.mascotProvider = { [weak self] in (self?.model.mascot ?? .cat, self?.model.dogInk ?? .monochrome) }
         notchExperiment.menuBarAnchor = { [weak self] in
-            guard let button = self?.statusItem.button, let window = button.window else { return nil }
+            guard let self, self.statusItem.isVisible, let button = self.statusItem.button, let window = button.window else { return nil }
             return (window.convertToScreen(button.convert(button.bounds, to: nil)), window.screen)
         }
         if !CommandLine.arguments.contains("--isolated-test") {
@@ -561,12 +348,22 @@ struct ReminderView: View {
             } else { openSettings() }
         }
         if CommandLine.arguments.contains("--preview-blink") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                guard let self = self else { return }
-                _ = self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.previewBlinkReminder() }
         }
         #if DEBUG
+        if CommandLine.arguments.contains("--verify-backend-presentation") {
+            let preference = model.showMenuBarIcon
+            updateStatusItemVisibility(preference: false)
+            let hasNotch = NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+            precondition(statusItem.isVisible == !hasNotch && model.showMenuBarIcon == preference)
+            updateStatusItemVisibility(preference: preference)
+            Task { @MainActor in
+                await NotchExperiment.verifyBackendPresentation()
+                print("PASS: menu fallback, fullscreen policy, quick-menu and outside-click recovery, close-request handoff")
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
+        }
         if CommandLine.arguments.contains("--verify-screen-availability") {
             // Exercise the real presenter using in-process state changes only.
             // Never lock the user's screen or broadcast synthetic system events.
@@ -610,6 +407,27 @@ struct ReminderView: View {
         }
         #endif
     }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        updateStatusItemVisibility(preference: model.showMenuBarIcon)
+    }
+
+    private func updateStatusItemVisibility(preference: Bool) {
+        let visible = preference || !NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+        statusItem.isVisible = visible
+        if !visible { popover.performClose(nil) }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        animationTimer?.invalidate()
+        animationTimer = nil
+        animationGeneration += 1
+        popoverClicks.stop()
+        modelObservers.removeAll()
+        notchExperiment.stop()
+        model.stop()
+    }
+
     func mascotImage(eyeHeight: CGFloat, lift: CGFloat = 0, angle: CGFloat = 0) -> NSImage {
         guard model.mascot != .cat else { return catImage(eyeHeight: eyeHeight, lift: lift, angle: angle) }
         let isBeagle = model.mascot == .beagleConcept
@@ -668,12 +486,11 @@ struct ReminderView: View {
         if !flag { openSettings() }
         return true
     }
-    func animateCat(preview: Bool = false) {
-        guard model.showMenuBarIcon else { return }
-        guard preview || !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    func animateCat() {
+        guard statusItem.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         animationGeneration += 1
         let generation = animationGeneration
-        // Each preview returns to the same resting pose and never overlaps another.
+        // Each sequence starts from the resting pose and supersedes earlier frames.
         let frames: [(CGFloat, CGFloat, CGFloat)]
         let frameDuration: Double
         switch model.animationStyle {
@@ -696,26 +513,20 @@ struct ReminderView: View {
         }
     }
     @objc func togglePopover() {
-        guard model.showMenuBarIcon, statusItem.isVisible, let button = statusItem.button else { return }
+        guard statusItem.isVisible, let button = statusItem.button else { return }
         model.refreshFullscreen()
         if popover.isShown {
             popover.performClose(nil)
-        } else {
+        } else if !notchExperiment.restoreHiddenRest() {
             notchExperiment.prepareForQuickMenu()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
     }
     func popoverDidShow(_ notification: Notification) {
         if CommandLine.arguments.contains("--preview-menu") { print("RestEye settings: shown"); fflush(stdout) }
-        removePopoverMonitors()
-        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        // Global events cover the desktop and other applications without consuming the click.
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
-            MainActor.assumeIsolated { self?.popover.performClose(nil) }
-        }
-        // Global monitors exclude our own process, so handle clicks in our other windows too.
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown)) { [weak self] event in
-            let keepEvent = MainActor.assumeIsolated {
+        popoverClicks.start(
+            onOutside: { [weak self] in self?.popover.performClose(nil) },
+            keepLocalEvent: { [weak self] event in
                 guard let self = self, self.popover.isShown else { return true }
                 // Let a Picker's native menu handle its own click and Escape first.
                 if event.window?.level == .popUpMenu { return true }
@@ -731,18 +542,12 @@ struct ReminderView: View {
                 self.popover.performClose(nil)
                 return true
             }
-            return keepEvent ? event : nil
-        }
+        )
     }
     func popoverDidClose(_ notification: Notification) {
-        removePopoverMonitors()
+        popoverClicks.stop()
+        notchExperiment.quickMenuDidClose()
         if CommandLine.arguments.contains("--preview-menu") { print("RestEye settings: closed"); fflush(stdout) }
-    }
-    private func removePopoverMonitors() {
-        if let monitor = outsideClickMonitor { NSEvent.removeMonitor(monitor) }
-        if let monitor = localClickMonitor { NSEvent.removeMonitor(monitor) }
-        outsideClickMonitor = nil
-        localClickMonitor = nil
     }
     func showReminder() {
         notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen, invitation: true)
@@ -750,6 +555,9 @@ struct ReminderView: View {
     func showClosedEyes() { showRestActivity(.closedEyes) }
     func showRestActivity(_ activity: EyeRestActivity) {
         notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen, invitation: true, activity: activity)
+    }
+    private func previewBlinkReminder() {
+        notchExperiment.previewBlinkReminder(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen)
     }
     func openSettings() {
         popover.performClose(nil)
@@ -766,7 +574,7 @@ struct ReminderView: View {
             window.backgroundColor = .clear
             window.hasShadow = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in guard let self = self else { return }; _ = self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen) }))
+            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in self?.previewBlinkReminder() }))
             window.center()
             settingsWindow = window
         }

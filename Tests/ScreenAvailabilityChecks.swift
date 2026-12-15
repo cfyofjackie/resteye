@@ -8,6 +8,8 @@ import AppKit
         precondition(policy.update(state) == .unchanged)
         state.screenLocked = true
         precondition(policy.update(state) == .suspended)
+        state.updateSession(screenLocked: nil, onConsole: true)
+        precondition(state.screenLocked && state.unavailable)
         precondition(policy.update(state) == .unchanged)
         state.displaysSleeping = true
         state.systemSleeping = true
@@ -16,7 +18,7 @@ import AppKit
         precondition(policy.update(state) == .unchanged && policy.unavailable)
         state.displaysSleeping = false
         precondition(policy.update(state) == .unchanged && policy.unavailable)
-        state.screenLocked = false
+        state.updateSession(screenLocked: false, onConsole: nil)
         precondition(policy.update(state) == .resumed)
         precondition(policy.update(state) == .unchanged)
 
@@ -76,6 +78,20 @@ import AppKit
         model.remaining = 777
         model.updateScreenAvailability(ScreenAvailabilityState())
         precondition(model.remaining == 777) // Duplicate wake does not restart the timer.
+        model.stop()
+
+        var fullscreen = FullscreenReminderPolicy()
+        fullscreen.update(applicationPID: 101)
+        fullscreen.toggleTemporaryPause()
+        fullscreen.update(applicationPID: 101)
+        precondition(fullscreen.suppressesAutomaticReminders)
+        fullscreen.update(applicationPID: 202)
+        precondition(fullscreen.isFullscreen && !fullscreen.suppressesAutomaticReminders)
+        fullscreen.allowsReminders = false
+        fullscreen.update(applicationPID: 303)
+        precondition(fullscreen.suppressesAutomaticReminders)
+        fullscreen.update(applicationPID: nil)
+        precondition(!fullscreen.isFullscreen && !fullscreen.suppressesAutomaticReminders)
 
         // Local notification-center posts do not turn off or lock the real display.
         var observed = ScreenAvailabilityState()
@@ -88,6 +104,6 @@ import AppKit
         center.post(name: NSWorkspace.sessionDidResignActiveNotification, object: NSWorkspace.shared)
         precondition(observed.sessionInactive)
         withExtendedLifetime(monitor) {}
-        print("PASS: overlap, duplicate events, locked wake, frozen timers, fresh intervals, manual pause, session cancellation, workspace observer delivery")
+        print("PASS: missing lock flag, overlap, duplicate events, locked wake, frozen timers, fresh intervals, manual pause, session cancellation, workspace observers, fullscreen app switch")
     }
 }

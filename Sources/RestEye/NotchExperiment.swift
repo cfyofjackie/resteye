@@ -69,7 +69,13 @@ struct NotchMetrics {
     var onLater: (() -> Void)?
     var onFinishEarly: (() -> Void)?
     var onClose: (() -> Void)?
+    private(set) var manuallyStarted: Bool
+
+    init(manual: Bool = false) { manuallyStarted = manual }
+
     func start(blinking: Bool = false) {
+        guard !session.running || session.phase == .preparing else { return }
+        manuallyStarted = true
         session.start(blinking: blinking, duration: durationProvider())
         restMode = true
         onStart?()
@@ -80,9 +86,15 @@ struct NotchMetrics {
         session.prepare(activity: selected, duration: selected == .longBreak ? longBreakDurationProvider() : durationProvider())
     }
     func startActivity(_ activity: EyeRestActivity) {
+        beginActivity(activity, manual: true)
+    }
+
+    func beginActivity(_ activity: EyeRestActivity?, manual: Bool) {
         guard !session.running else { return }
+        manuallyStarted = manual
         session.cancel()
         prepare(activity: activity)
+        blinkPrompt = false
         restMode = true
         onStart?()
     }
@@ -104,7 +116,6 @@ struct BlinkReminderView: View {
 
 struct EyeRestContent: View {
     @ObservedObject var playback: NotchPlayback
-    let shaded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var preparationCaption: String {
         switch playback.session.activity {
@@ -206,7 +217,7 @@ struct NotchExperimentView: View {
             if playback.blinkPrompt {
                 BlinkReminderView(copy: playback.blinkCopy, close: { playback.onClose?() })
             } else if playback.restMode {
-                EyeRestContent(playback: playback, shaded: shaded)
+                EyeRestContent(playback: playback)
             } else {
                 Color.clear.frame(width: 76, height: playback.showsShortcuts ? 52 : MascotStage.companionViewportHeight)
                 Text(playback.idlePrompt)
@@ -215,10 +226,7 @@ struct NotchExperimentView: View {
                 if playback.showsShortcuts {
                     HStack {
                         Button("看窗外") {
-                            playback.session.cancel()
-                            playback.prepare(activity: .lookingAway)
-                            withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
-                            playback.onStart?()
+                            withAnimation(.easeInOut(duration: 0.25)) { playback.startActivity(.lookingAway) }
                         }
                         Button("闭眼小憩") { playback.startActivity(.closedEyes) }
                         Button("眨眨眼") { playback.start(blinking: true) }
@@ -260,11 +268,12 @@ struct NotchExperimentView: View {
     private var playback: NotchPlayback?
     private var activeMetrics: NotchMetrics?
     private var requestedClose = false
-    private var holdUntil = Date.distantPast
+    private var holdUntil: TimeInterval = 0
     private var copyDeck = NotchCopyDeck()
     var onLater: (() -> Void)?
     var onRestComplete: (() -> Void)?
     private var contextMenuOpen = false
+    private var quickMenuOpen = false
     var contextMenuStateProvider: (() -> NotchContextMenuState)?
     var onTogglePause: (() -> Void)?
     var onToggleFullscreenPause: (() -> Void)?
@@ -277,18 +286,34 @@ struct NotchExperimentView: View {
     var restActivity: () -> EyeRestActivity = { .lookingAway }
     var longBreakDuration: () -> Int = { 300 }
     var canPresent: () -> Bool = { true }
+    var canPresentAutomatically: () -> Bool = { true }
     var placementProvider: () -> ReminderPlacement = { .notch }
     var mascotProvider: () -> (MascotKind, DogInk) = { (.cat, .monochrome) }
     var menuBarAnchor: () -> (CGRect, NSScreen?)? = { nil }
-    private var outsideMonitor: Any?
-    private var localMonitor: Any?
+    private let outsideClicks = OutsideClickMonitors()
     private var hoverSuppressed = false
-    private var afterClose: (() -> Void)?
+    private var pendingManualPresentation: (() -> Void)?
+
+    deinit {
+        hoverTimer?.invalidate()
+        task?.cancel()
+        if let panel {
+            Task { @MainActor in Self.withdraw(panel) }
+        }
+    }
+
+    func stop() {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        quickMenuOpen = false
+        hoverSuppressed = false
+        suspendPresentation()
+    }
 
     func startHovering(shaded: @escaping () -> Bool, enabled: @escaping () -> Bool) {
         hoverTimer?.invalidate()
         let timer = Timer(timeInterval: 0.10, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkHover(shaded: shaded(), enabled: enabled()) }
+            MainActor.assumeIsolated { self?.checkHover(shaded: shaded(), enabled: enabled()) }
         }
         // This checks pointer position only; it does not drive or limit animation frames.
         RunLoop.main.add(timer, forMode: .common)
@@ -320,8 +345,8 @@ struct NotchExperimentView: View {
         hosting.onTogglePause = { [weak self] in self?.onTogglePause?() }
         hosting.onToggleFullscreenPause = { [weak self] in self?.onToggleFullscreenPause?() }
         hosting.onOpenSettings = { [weak self] in
-            self?.onOpenSettings?()
             if !playback.session.running { self?.requestedClose = true }
+            self?.onOpenSettings?()
         }
         hosting.onQuit = { [weak self] in self?.onQuit?() }
         hosting.onMenuTracking = { [weak self] tracking in self?.contextMenuOpen = tracking }
@@ -329,7 +354,8 @@ struct NotchExperimentView: View {
     }
 
     func prepareForQuickMenu() {
-        guard placementProvider() == .menuBar else { return }
+        quickMenuOpen = true
+        guard playback?.menuBar == true else { return }
         // Clicking the icon always opens its quick menu, even if hovering opened the cat first.
         // Keep a running session alive; only withdraw its window while the menu is used.
         hoverSuppressed = true
@@ -337,34 +363,68 @@ struct NotchExperimentView: View {
         panel?.orderOut(nil)
     }
 
+    func quickMenuDidClose() {
+        quickMenuOpen = false
+        restoreHiddenRest()
+    }
+
+    @discardableResult
+    func restoreHiddenRest() -> Bool {
+        guard !quickMenuOpen, canPresent(), isRestRunning,
+              let panel, !panel.isVisible else { return false }
+        panel.orderFrontRegardless()
+        return true
+    }
+
+    func suspendAutomaticPresentation() {
+        guard playback?.manuallyStarted != true else { return }
+        closePresentation()
+    }
+
     func suspendPresentation() {
-        playback?.session.cancel()
-        afterClose = nil
-        requestedClose = true
-        holdUntil = .distantPast
+        pendingManualPresentation = nil
+        closePresentation()
+    }
+
+    private func closePresentation() {
+        task?.cancel()
+        task = nil
+        outsideClicks.stop()
+        if let panel { Self.withdraw(panel) }
+        panel = nil
+        playback = nil
+        activeMetrics = nil
+        contextMenuOpen = false
+        requestedClose = false
+        closing = false
+        holdUntil = 0
         hoverGate = NotchHoverGate()
-        panel?.orderOut(nil)
+        let next = pendingManualPresentation
+        pendingManualPresentation = nil
+        next?()
+    }
+
+    private static func withdraw(_ panel: NSPanel) {
+        panel.orderOut(nil)
+        panel.contentView = nil
     }
 
     private func dismissMenuBar() {
-        guard placementProvider() == .menuBar, let panel = panel, panel.isVisible else { return }
+        guard playback?.menuBar == true, let panel, panel.isVisible else { return }
         hoverSuppressed = true
-        if playback?.session.running == true { panel.orderOut(nil) }
+        if isRestRunning { panel.orderOut(nil) }
         else { requestedClose = true }
     }
 
     private func configureOutsideClicks(menuBar: Bool) {
-        if let monitor = outsideMonitor { NSEvent.removeMonitor(monitor) }
-        if let monitor = localMonitor { NSEvent.removeMonitor(monitor) }
-        outsideMonitor = nil; localMonitor = nil
-        guard menuBar else { return }
-        let events: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in
-            MainActor.assumeIsolated { self?.dismissMenuBar() }
+        guard menuBar else {
+            outsideClicks.stop()
+            return
         }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: events.union(.keyDown)) { [weak self] event in
-            let keep = MainActor.assumeIsolated {
-                guard let self = self, let panel = self.panel, panel.isVisible else { return true }
+        outsideClicks.start(
+            onOutside: { [weak self] in self?.dismissMenuBar() },
+            keepLocalEvent: { [weak self] event in
+                guard let self, let panel = self.panel, panel.isVisible else { return true }
                 if event.window?.level == .popUpMenu { return true }
                 if event.type == .keyDown {
                     if event.keyCode == 53 { self.dismissMenuBar(); return false }
@@ -375,13 +435,12 @@ struct NotchExperimentView: View {
                 self.dismissMenuBar()
                 return true
             }
-            return keep ? event : nil
-        }
+        )
     }
 
     private func checkHover(shaded: Bool, enabled: Bool) {
         let menuBar = placementProvider() == .menuBar
-        if let panel = panel, let playback = playback, !closing, playback.menuBar != menuBar,
+        if let panel, let playback, !closing, !requestedClose, playback.menuBar != menuBar,
            let layout = placement(preferredScreen: panel.screen) {
             hoverGate = NotchHoverGate()
             hoverSuppressed = false
@@ -390,9 +449,12 @@ struct NotchExperimentView: View {
             panel.setFrame(layout.frame, display: false)
             panel.contentView = hostingView(playback: playback, metrics: layout.metrics, shaded: shaded)
             configureOutsideClicks(menuBar: menuBar)
+            if menuBar && quickMenuOpen { panel.orderOut(nil) }
+            else if !menuBar { restoreHiddenRest() }
         }
+        let now = ProcessInfo.processInfo.systemUptime
         guard let screen = (menuBar ? menuBarAnchor()?.1 : NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })) ?? panel?.screen else {
-            hoverGate.update(inside: false, now: Date.timeIntervalSinceReferenceDate)
+            hoverGate.update(inside: false, now: now)
             return
         }
         let hasNotch = screen.safeAreaInsets.top > 0
@@ -416,8 +478,10 @@ struct NotchExperimentView: View {
             if !overTrigger { hoverSuppressed = false }
             return
         }
-        hoverGate.update(inside: enabled && (menuBar || hasNotch) && (inside || overTrigger), now: Date.timeIntervalSinceReferenceDate)
-        if hoverGate.active && (panel == nil || panel?.isVisible == false) { show(shaded: shaded, preferredScreen: screen, fromHover: true) }
+        hoverGate.update(inside: enabled && (menuBar || hasNotch) && (inside || overTrigger), now: now)
+        if enabled && hoverGate.active && panel?.isVisible != true {
+            show(shaded: shaded, preferredScreen: screen, fromHover: true)
+        }
     }
 
     private func expandedRegion(in panel: NSPanel, metrics: NotchMetrics, playback: NotchPlayback) -> CGRect {
@@ -433,7 +497,7 @@ struct NotchExperimentView: View {
     }
 
     private func pointerSample(eyeCenterY: CGFloat) -> NotchGazeMotion.PointerSample? {
-        guard !closing, !contextMenuOpen, let panel, panel.isVisible, let playback,
+        guard !closing, !requestedClose, !contextMenuOpen, let panel, panel.isVisible, let playback,
               playback.expanded, playback.contentVisible, let metrics = activeMetrics else { return nil }
         let region = expandedRegion(in: panel, metrics: metrics, playback: playback)
         let point = NSEvent.mouseLocation
@@ -457,23 +521,35 @@ struct NotchExperimentView: View {
         return panel != nil
     }
 
+    func previewBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) {
+        guard panel == nil || requestedClose || closing else { return }
+        showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
+                         invitation: false, blinkReminder: true, activity: nil, manual: true)
+    }
+
     func show(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool = false, invitation: Bool = false, blinkReminder: Bool = false, activity: EyeRestActivity? = nil) {
-        guard canPresent() else { return }
-        // Repeated preview clicks never replace a window halfway through its motion.
-        if let panel = panel {
-            if closing {
-                if !fromHover {
-                    afterClose = { [weak self] in self?.show(shaded: shaded, preferredScreen: preferredScreen, invitation: invitation, blinkReminder: blinkReminder, activity: activity) }
+        showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: fromHover,
+                         invitation: invitation, blinkReminder: blinkReminder, activity: activity, manual: activity != nil)
+    }
+
+    private func showPresentation(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool, invitation: Bool,
+                                  blinkReminder: Bool, activity: EyeRestActivity?, manual: Bool) {
+        if fromHover, restoreHiddenRest() { return }
+        guard canPresent(), manual || canPresentAutomatically() else { return }
+        if let panel, let playback {
+            if requestedClose || closing {
+                if manual {
+                    pendingManualPresentation = { [weak self] in
+                        self?.showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
+                                               invitation: invitation, blinkReminder: blinkReminder, activity: activity, manual: true)
+                    }
                 }
                 return
             }
-            if placementProvider() == .menuBar, !closing { panel.orderFrontRegardless() }
-            if invitation, !closing, let playback = playback, !playback.session.running {
-                playback.session.cancel()
-                playback.prepare(activity: activity)
-                playback.blinkPrompt = false
-                withAnimation(.easeInOut(duration: 0.25)) { playback.restMode = true }
-                holdUntil = Date().addingTimeInterval(12)
+            if playback.menuBar, !quickMenuOpen { panel.orderFrontRegardless() }
+            if invitation {
+                if manual && !playback.manuallyStarted { playback.session.cancel() }
+                withAnimation(.easeInOut(duration: 0.25)) { playback.beginActivity(activity, manual: manual) }
             }
             return
         }
@@ -488,7 +564,7 @@ struct NotchExperimentView: View {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
-        let playback = NotchPlayback()
+        let playback = NotchPlayback(manual: manual)
         playback.menuBar = placementProvider() == .menuBar
         playback.showNotchShortcuts = showNotchShortcuts
         playback.idlePrompt = copyDeck.nextIdle()
@@ -500,30 +576,31 @@ struct NotchExperimentView: View {
         playback.longBreakDurationProvider = longBreakDuration
         playback.activityProvider = restActivity
         playback.configuredDuration = restDuration()
-        playback.restMode = invitation
-        if invitation { playback.prepare(activity: activity) }
         playback.blinkPrompt = blinkReminder
-        playback.onStart = { [weak self] in self?.holdUntil = Date().addingTimeInterval(12) }
-        playback.onLater = { [weak self] in self?.onLater?(); self?.requestedClose = true }
+        playback.onStart = { [weak self] in self?.hold(for: 12) }
+        playback.onLater = { [weak self] in
+            self?.requestedClose = true
+            self?.onLater?()
+        }
         playback.onFinishEarly = { [weak self] in
             guard let self, let playback = self.playback else { return }
             playback.finishedPrompt = self.copyDeck.nextFinished()
             playback.session.finishEarly()
-            self.holdUntil = Date().addingTimeInterval(3)
+            self.hold(for: 3)
         }
         playback.onClose = { [weak self] in self?.requestedClose = true }
         self.playback = playback
         requestedClose = false
-        holdUntil = Date().addingTimeInterval(blinkReminder ? 6 : (invitation ? 12 : (fromHover ? 0 : 4.5)))
+        hold(for: blinkReminder ? 6 : (fromHover ? 0 : 4.5))
+        if invitation { playback.beginActivity(activity, manual: manual) }
         panel.contentView = hostingView(playback: playback, metrics: metrics, shaded: shaded)
         panel.contentView?.layoutSubtreeIfNeeded()
         self.panel = panel
         configureOutsideClicks(menuBar: playback.menuBar)
         closing = false
-        panel.orderFrontRegardless()
+        if !playback.menuBar || !quickMenuOpen { panel.orderFrontRegardless() }
 
         task = Task { @MainActor [weak self] in
-            guard let self = self else { return }
             let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             // Give the hosting view its first collapsed frame before changing state.
             do { try await Task.sleep(nanoseconds: 40_000_000) } catch { return }
@@ -532,52 +609,96 @@ struct NotchExperimentView: View {
             }
             do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
             withAnimation(.easeOut(duration: reduced ? 0.12 : 0.20)) { playback.contentVisible = true }
-            while !self.requestedClose && (Date() < self.holdUntil || (self.hoverGate.active && !playback.blinkPrompt) || playback.session.running || self.contextMenuOpen) {
-                guard self.canPresent() else { break }
-                if !playback.session.running, playback.configuredDuration != self.restDuration() {
-                    playback.configuredDuration = self.restDuration()
-                }
-                var next = playback.session
-                let oldPhase = next.phase
-                let oldRemaining = next.remaining
-                let completedRest = next.tick()
-                guard !self.requestedClose else { break }
-                if next.phase != oldPhase || next.remaining != oldRemaining { playback.session = next }
-                if oldPhase != next.phase, next.phase == .finished {
-                    playback.finishedPrompt = self.copyDeck.nextFinished()
-                    self.holdUntil = Date().addingTimeInterval(3)
-                    if completedRest { self.onRestComplete?() }
-                }
+            while self?.advancePresentation(playback) == true {
                 do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
             }
-            self.closing = true
+            guard !Task.isCancelled, self != nil else { return }
+            self?.closing = true
             playback.sleeping = true
             if !reduced {
                 do { try await Task.sleep(nanoseconds: 220_000_000) } catch { return }
             }
             // Content fades while the same surface closes; no empty-frame pause.
             withAnimation(.easeOut(duration: 0.12)) { playback.contentVisible = false }
-            await self.animateClosure(reduced: reduced) { playback.expanded = false }
+            await Self.animateClosure(reduced: reduced) { playback.expanded = false }
             guard !Task.isCancelled else { return }
             // The measured cutout is a rectangle, not the hardware's exact curved path.
             // Fade the final software edge away before removing the hosting window.
-            await self.fadeOut(panel)
-            guard self.panel === panel else { return }
-            panel.orderOut(nil)
-            self.configureOutsideClicks(menuBar: false)
-            self.panel = nil
-            self.playback = nil
-            self.contextMenuOpen = false
-            self.activeMetrics = nil
-            self.closing = false
-            self.task = nil
-            let next = self.afterClose
-            self.afterClose = nil
-            next?()
+            await Self.fadeOut(panel)
+            if self?.panel === panel { self?.closePresentation() }
         }
     }
 
-    private func animateClosure(reduced: Bool, changes: @escaping () -> Void) async {
+    private func hold(for seconds: TimeInterval) {
+        holdUntil = ProcessInfo.processInfo.systemUptime + seconds
+    }
+
+    private func advancePresentation(_ playback: NotchPlayback) -> Bool {
+        guard !requestedClose, canPresent(),
+              ProcessInfo.processInfo.systemUptime < holdUntil || (hoverGate.active && !playback.blinkPrompt)
+              || playback.session.running || contextMenuOpen else { return false }
+        let duration = restDuration()
+        if !playback.session.running, playback.configuredDuration != duration {
+            playback.configuredDuration = duration
+        }
+        var session = playback.session
+        let completedRest = session.tick()
+        if session.phase != playback.session.phase, session.phase == .finished {
+            playback.finishedPrompt = copyDeck.nextFinished()
+            hold(for: 3)
+        }
+        if session.phase != playback.session.phase || session.remaining != playback.session.remaining {
+            playback.session = session
+        }
+        if completedRest { onRestComplete?() }
+        return true
+    }
+
+    #if DEBUG
+    static func verifyBackendPresentation() async {
+        let presenter = NotchExperiment()
+        presenter.placementProvider = { .menuBar }
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .longBreak)
+        guard let firstPanel = presenter.panel else { preconditionFailure("A display is required") }
+        precondition(firstPanel.isVisible && presenter.isRestRunning)
+        presenter.canPresentAutomatically = { false }
+        presenter.suspendAutomaticPresentation()
+        precondition(presenter.panel === firstPanel && presenter.isRestRunning)
+
+        presenter.prepareForQuickMenu()
+        precondition(!firstPanel.isVisible && presenter.isRestRunning)
+        presenter.quickMenuDidClose()
+        precondition(firstPanel.isVisible)
+        presenter.dismissMenuBar()
+        precondition(!firstPanel.isVisible && presenter.restoreHiddenRest() && firstPanel.isVisible)
+
+        presenter.playback?.onLater?()
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .closedEyes)
+        precondition(presenter.panel === firstPanel && presenter.playback?.session.activity == .longBreak)
+        let deadline = ProcessInfo.processInfo.systemUptime + 4
+        while presenter.panel === firstPanel && ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        precondition(presenter.playback?.session.activity == .closedEyes && presenter.isRestRunning)
+
+        presenter.suspendPresentation()
+        precondition(presenter.panel == nil && !presenter.isRestRunning)
+        presenter.canPresentAutomatically = { true }
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true)
+        precondition(presenter.isRestRunning)
+        presenter.canPresentAutomatically = { false }
+        presenter.suspendAutomaticPresentation()
+        precondition(presenter.panel == nil && !presenter.isRestRunning)
+
+        presenter.startHovering(shaded: { false }, enabled: { false })
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .combined)
+        precondition(presenter.isRestRunning)
+        presenter.stop()
+        precondition(presenter.panel == nil && presenter.task == nil && presenter.hoverTimer == nil)
+    }
+    #endif
+
+    private static func animateClosure(reduced: Bool, changes: @escaping () -> Void) async {
         let duration = reduced ? 0.0 : 0.32
         if #available(macOS 14, *) {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -593,7 +714,7 @@ struct NotchExperimentView: View {
         }
     }
 
-    private func fadeOut(_ panel: NSPanel) async {
+    private static func fadeOut(_ panel: NSPanel) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.14
@@ -601,6 +722,33 @@ struct NotchExperimentView: View {
                 panel.animator().alphaValue = 0
             } completionHandler: { continuation.resume() }
         }
+    }
+}
+
+@MainActor final class OutsideClickMonitors {
+    private var monitors: [Any] = []
+
+    deinit { Self.remove(monitors) }
+
+    func start(onOutside: @escaping () -> Void, keepLocalEvent: @escaping (NSEvent) -> Bool) {
+        stop()
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { _ in
+            MainActor.assumeIsolated { onOutside() }
+        }) { monitors.append(global) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown), handler: { event in
+            let keep = MainActor.assumeIsolated { keepLocalEvent(event) }
+            return keep ? event : nil
+        }) { monitors.append(local) }
+    }
+
+    func stop() {
+        Self.remove(monitors)
+        monitors.removeAll()
+    }
+
+    private nonisolated static func remove(_ monitors: [Any]) {
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
     }
 }
 

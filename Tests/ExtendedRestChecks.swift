@@ -3,6 +3,18 @@ import Foundation
 @main struct ExtendedRestChecks {
     static func main() {
         let start = Date(timeIntervalSince1970: 0)
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let deadline = CountdownDeadline(seconds: 30)
+        precondition(deadline.secondsLeft(now: Date.distantFuture) < 0)
+        precondition((29...31).contains(deadline.secondsLeft(uptime: uptime)))
+        precondition((9...11).contains(deadline.secondsLeft(uptime: uptime + 20)))
+        precondition((19...21).contains(deadline.advanced(by: 10).secondsLeft(uptime: uptime + 20)))
+
+        var blink = BlinkReminderClock(minutes: 5, now: start)
+        precondition(blink.remaining(now: start.addingTimeInterval(299)) == 1)
+        blink.postpone(seconds: 30, now: start)
+        precondition(blink.remaining(now: start.addingTimeInterval(30)) == 0)
+
         var combo = EyeRestSession()
         combo.prepare(activity: .combined, duration: 60, now: start)
         precondition(!combo.tick(now: start.addingTimeInterval(3)))
