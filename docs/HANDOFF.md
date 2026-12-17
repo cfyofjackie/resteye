@@ -22,6 +22,19 @@
 
 ## 最近交接
 
+### `cfyofjackie/feat/repo-decoration`（GitHub 仓库首页与 README 视觉美化）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-repo-decoration`（基于 `main` `d9d1322`，**已推送远程分支用于 GitHub 在线预览，未合并到 `main`**）。
+- **代码提交**：
+  - `31fb67a` — `Decorate README with 4 demo videos, badges, and rounded settings screenshots`
+- **改动要点**：
+  - [README.md](../README.md)：改为居中排版 Hero 头部（标题、Slogan、Shields.io 徽章、快捷导航）；新增 2×2 网格展示 4 段 GitHub 原生托管演示视频（刘海探头活眼跟随、望远风景窗、闭眼小憩、磁吸滚轮与 20 只角色切换）；3 列并排展示三标签页设置截图 + 居中磁吸滚轮特写；未公证首次打开说明改为 GitHub `> [!NOTE]` 提示框，源码构建区改为 `<details>` 折叠。
+  - `docs/assets/`：新增 4 张去外框圆角化截图（`settings-reminder.png`、`settings-mascots.png`、`settings-display.png`、`feature-wheel.png`）；原始录屏与裁切后的 4 段 MP4 保留在 `.gitignore` 的 `References/` 中未入库。
+- **验证结果**：
+  - **素材检查**：4 张圆角截图已逐张目视核对无残留桌面边；4 段 MP4 已统一居中裁切（`960×1060`，已裁除左侧天气小组件与底部 Dock，每段 279～473 KB）并由用户上传至 GitHub `user-attachments/assets`。
+  - **待验收项**：用户在 GitHub 分支页面预览 `README.md` 实际渲染效果（视频播放器尺寸、2×2 网格与深浅色主题表现）。
+- **下一步**：根据 GitHub 分支预览反馈微调排版；验收满意后再按授权合并进 `main` 并推送。
+
 ### `refactor/backend-audit`（后端提醒计时、状态机与面板生命周期重构）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/settings-ui`（基于本地 `main` `0550071`，**已快进合并到本地 `main`，尚未推送远程**）。
