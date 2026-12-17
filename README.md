@@ -27,71 +27,42 @@
 
 ## 🎬 功能演示
 
-<table>
-<tr>
-<td align="center" width="50%">
-<strong>1. 刘海探头与活眼跟随</strong><br />
-<sub>鼠标移到刘海即可展开互动，瞳孔随鼠标灵动跟随</sub>
+### 1. 刘海探头与活眼跟随
+鼠标移到刘海即可展开互动，角色瞳孔会随鼠标灵动跟随，移开后柔和收回。
 
 https://github.com/user-attachments/assets/37b7b6da-4063-459c-a566-6368d138aa1a
 
-</td>
-<td align="center" width="50%">
-<strong>2. 望远休息与随时间变换的风景窗</strong><br />
-<sub>展开随本机时段切换天色的风景窗，陪你看看远处</sub>
+### 2. 望远休息与随时间变换的风景窗
+触发望远休息后，刘海展开随本机时段切换天色的风景窗，陪你把视线挪向远处。
 
 https://github.com/user-attachments/assets/68c2bc57-704d-4f16-a309-fd392ae80517
 
-</td>
-</tr>
-<tr>
-<td align="center" width="50%">
-<strong>3. 闭眼小憩</strong><br />
-<sub>随时开启短暂闭眼小憩，结束后用笑眼温柔提示</sub>
+### 3. 闭眼小憩
+随时开启短暂闭眼小憩，结束后角色会用笑眼温柔提示。
 
 https://github.com/user-attachments/assets/0cec3574-984c-4b8b-9252-98275378c3ca
 
-</td>
-<td align="center" width="50%">
-<strong>4. 磁吸刻度滚轮与 20 只陪伴角色</strong><br />
-<sub>3 行对称刻度磁吸滚轮，20 只活眼伙伴一键切换</sub>
+### 4. 磁吸刻度滚轮与 20 只陪伴角色
+内置 20 只活眼伙伴随心切换，支持 3 行对称刻度磁吸滚轮与原生下拉两种调节方式。
 
 https://github.com/user-attachments/assets/f8b0ec24-7f73-410c-8308-432a5e341cd2
-
-</td>
-</tr>
-</table>
 
 ---
 
 ## 🖼️ 界面预览
 
-设置页采用「提醒与休息」「陪伴角色」「显示与场景」三标签页，提供**纯黑白**与 **macOS 26 原生液态玻璃**双外观，并支持隐藏菜单栏图标搭配完整原生刘海右键菜单（无刘海或合盖接外接屏时自动恢复菜单栏入口）。
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/assets/settings-reminder.png" alt="提醒与休息设置页" />
-      <br />
-      <sub><strong>提醒与休息</strong>：望远、眨眼与离屏长休息</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/assets/settings-mascots.png" alt="20 只陪伴角色" />
-      <br />
-      <sub><strong>20 只陪伴角色</strong>：全员共享活眼跟随</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/assets/settings-display.png" alt="显示与场景设置页" />
-      <br />
-      <sub><strong>显示与场景</strong>：刘海、全屏策略与液态玻璃外观</sub>
-    </td>
-  </tr>
-</table>
+设置页采用「提醒与休息」「陪伴角色」「显示与场景」三标签页，提供**纯黑白**与 **macOS 26 原生液态玻璃**双外观，支持隐藏菜单栏图标并搭配完整原生刘海右键菜单。
 
 <p align="center">
-  <img src="docs/assets/feature-wheel.png" width="540" alt="3 行对称刻度磁吸滚轮特写" />
-  <br />
-  <sub>3 行对称刻度磁吸滚轮：支持触控板微震反馈与 5 分钟精细调节</sub>
+  <img src="docs/assets/settings-reminder.png" width="31%" alt="提醒与休息设置页" />
+  &nbsp;
+  <img src="docs/assets/settings-mascots.png" width="31%" alt="20 只陪伴角色" />
+  &nbsp;
+  <img src="docs/assets/settings-display.png" width="31%" alt="显示与场景设置页" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/feature-wheel.png" width="520" alt="3 行对称刻度磁吸滚轮特写" />
 </p>
 
 ---
