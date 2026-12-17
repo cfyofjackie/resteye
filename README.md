@@ -27,25 +27,21 @@
 
 ## 🎬 功能演示
 
-### 1. 刘海探头与活眼跟随
-鼠标移到刘海即可展开互动，角色瞳孔会随鼠标灵动跟随，移开后柔和收回。
+<p align="center">
+  <img src="docs/assets/demo-01-notch.webp" width="48%" alt="刘海探头与活眼跟随" />
+  &nbsp;
+  <img src="docs/assets/demo-02-look-away.webp" width="48%" alt="望远休息与随时间变换的风景窗" />
+  <br />
+  <sub><strong>左上</strong>：刘海探头与活眼跟随 &nbsp;·&nbsp; <strong>右上</strong>：望远休息与随时间变换的风景窗</sub>
+</p>
 
-https://github.com/user-attachments/assets/37b7b6da-4063-459c-a566-6368d138aa1a
-
-### 2. 望远休息与随时间变换的风景窗
-触发望远休息后，刘海展开随本机时段切换天色的风景窗，陪你把视线挪向远处。
-
-https://github.com/user-attachments/assets/68c2bc57-704d-4f16-a309-fd392ae80517
-
-### 3. 闭眼小憩
-随时开启短暂闭眼小憩，结束后角色会用笑眼温柔提示。
-
-https://github.com/user-attachments/assets/0cec3574-984c-4b8b-9252-98275378c3ca
-
-### 4. 磁吸刻度滚轮与 20 只陪伴角色
-内置 20 只活眼伙伴随心切换，支持 3 行对称刻度磁吸滚轮与原生下拉两种调节方式。
-
-https://github.com/user-attachments/assets/f8b0ec24-7f73-410c-8308-432a5e341cd2
+<p align="center">
+  <img src="docs/assets/demo-03-close-eyes.webp" width="48%" alt="闭眼小憩" />
+  &nbsp;
+  <img src="docs/assets/demo-04-settings.webp" width="48%" alt="磁吸刻度滚轮与 20 只陪伴角色" />
+  <br />
+  <sub><strong>左下</strong>：闭眼小憩 &nbsp;·&nbsp; <strong>右下</strong>：磁吸刻度滚轮与 20 只陪伴角色</sub>
+</p>
 
 ---
 
