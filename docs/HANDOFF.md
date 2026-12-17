@@ -24,16 +24,15 @@
 
 ### `cfyofjackie/feat/repo-decoration`（GitHub 仓库首页与中英双语 README 视觉美化）
 
-- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-repo-decoration`（基于 `main` `d9d1322`，**已推送远程分支用于 GitHub 在线预览，未合并到 `main`**）。
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-repo-decoration`（基于 `main` `d9d1322`，**已快进合并到 `main` 并推送远程 `origin/main`**）。
 - **代码提交**：
-  - `31fb67a`、`080a6d0`、`b201017`、`b05d6e2` 及本次 Retina 清晰度 + 中英双语更新。
+  - `31fb67a`、`080a6d0`、`b201017`、`b05d6e2`、`006cd01`（最终形态为英文默认 `README.md` + 简体中文 `README_ZH.md` + 4 张 Retina 清晰度圆角 Animated WebP + 4 张圆角设置截图）。
 - **改动要点**：
   - [README.md](../README.md)（英文默认页）与 [README_ZH.md](../README_ZH.md)（简体中文页）：顶部支持 `English | 简体中文` 互相切换；居中排版 Hero 头部（标题、Slogan、Shields.io 徽章、快捷导航）；无边框 2×2 自动播放圆角 Animated WebP 动态演示；无边框 3 列并排三标签页设置截图 + 居中磁吸滚轮特写；未公证首次打开说明使用 GitHub `> [!NOTE]` 提示框，源码构建区使用 `<details>` 折叠。
   - `docs/assets/`：4 张去外框圆角化设置截图（`settings-*.png`、`feature-wheel.png`）+ 4 张直出 Retina 清晰度（`880×972`、`q=88`、15fps、圆角透明底）Animated WebP（`demo-01-notch.webp` ～ `demo-04-settings.webp`，单张 762 KB ～ 1.8 MB）；原始录屏与临时 MP4 保留在 `.gitignore` 的 `References/` 中未入库。
 - **验证结果**：
-  - **素材与在线预览**：已逐轮核对 GitHub 预览页渲染，解决 `<table>` 外框套视频框的冗余嵌套，并从原始 3024×1964 录屏直出 Retina 级 Animated WebP 解决清晰度问题。
-  - **待验收项**：用户在 GitHub 分支预览页确认 Retina 清晰度及中英双语切换体验。
-- **下一步**：验收满意后按授权合并进 `main` 并推送。
+  - **素材与在线预览**：用户已在 GitHub 分支预览页验收通过并授权合并推送 `main`。
+- **下一步**：后续软件功能继续完善后，可再补充更详尽的特性介绍、Social Preview 封面图或仓库 About/Topics 标签。
 
 ### `refactor/backend-audit`（后端提醒计时、状态机与面板生命周期重构）
 
