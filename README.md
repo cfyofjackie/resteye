@@ -28,46 +28,38 @@
 ## 🎬 功能演示
 
 <table>
-  <tr>
-    <td align="center" width="50%">
-      <strong>1. 刘海探头与活眼跟随</strong>
-      <br />
-      <sub>鼠标移到刘海即可展开互动，瞳孔随鼠标灵动跟随</sub>
-      <br /><br />
-
-https://github.com/user-attachments/assets/f8b0ec24-7f73-410c-8308-432a5e341cd2
-
-    </td>
-    <td align="center" width="50%">
-      <strong>2. 望远休息与随时间变换的风景窗</strong>
-      <br />
-      <sub>展开随本机时段切换天色的风景窗，陪你看看远处</sub>
-      <br /><br />
-
-https://github.com/user-attachments/assets/0cec3574-984c-4b8b-9252-98275378c3ca
-
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <strong>3. 闭眼小憩</strong>
-      <br />
-      <sub>随时开启短暂闭眼小憩，结束后用笑眼温柔提示</sub>
-      <br /><br />
-
-https://github.com/user-attachments/assets/68c2bc57-704d-4f16-a309-fd392ae80517
-
-    </td>
-    <td align="center" width="50%">
-      <strong>4. 磁吸刻度滚轮与 20 只陪伴角色</strong>
-      <br />
-      <sub>3 行对称刻度磁吸滚轮，20 只活眼伙伴一键切换</sub>
-      <br /><br />
+<tr>
+<td align="center" width="50%">
+<strong>1. 刘海探头与活眼跟随</strong><br />
+<sub>鼠标移到刘海即可展开互动，瞳孔随鼠标灵动跟随</sub>
 
 https://github.com/user-attachments/assets/37b7b6da-4063-459c-a566-6368d138aa1a
 
-    </td>
-  </tr>
+</td>
+<td align="center" width="50%">
+<strong>2. 望远休息与随时间变换的风景窗</strong><br />
+<sub>展开随本机时段切换天色的风景窗，陪你看看远处</sub>
+
+https://github.com/user-attachments/assets/68c2bc57-704d-4f16-a309-fd392ae80517
+
+</td>
+</tr>
+<tr>
+<td align="center" width="50%">
+<strong>3. 闭眼小憩</strong><br />
+<sub>随时开启短暂闭眼小憩，结束后用笑眼温柔提示</sub>
+
+https://github.com/user-attachments/assets/0cec3574-984c-4b8b-9252-98275378c3ca
+
+</td>
+<td align="center" width="50%">
+<strong>4. 磁吸刻度滚轮与 20 只陪伴角色</strong><br />
+<sub>3 行对称刻度磁吸滚轮，20 只活眼伙伴一键切换</sub>
+
+https://github.com/user-attachments/assets/f8b0ec24-7f73-410c-8308-432a5e341cd2
+
+</td>
+</tr>
 </table>
 
 ---
