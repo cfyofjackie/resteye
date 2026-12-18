@@ -29,7 +29,7 @@
   - `31fb67a`、`080a6d0`、`b201017`、`b05d6e2`、`006cd01`（最终形态为英文默认 `README.md` + 简体中文 `README_ZH.md` + 4 张 Retina 清晰度圆角 Animated WebP + 4 张圆角设置截图）。
 - **改动要点**：
   - [README.md](../README.md)（英文默认页）与 [README_ZH.md](../README_ZH.md)（简体中文页）：顶部支持 `English | 简体中文` 互相切换；居中排版 Hero 头部（标题、Slogan、Shields.io 徽章、快捷导航）；无边框 2×2 自动播放圆角 Animated WebP 动态演示；无边框 3 列并排三标签页设置截图 + 居中磁吸滚轮特写；未公证首次打开说明使用 GitHub `> [!NOTE]` 提示框，源码构建区使用 `<details>` 折叠。
-  - `docs/assets/`：4 张去外框圆角化设置截图（`settings-*.png`、`feature-wheel.png`）+ 4 张直出 Retina 清晰度（`880×972`、`q=88`、15fps、圆角透明底）Animated WebP（`demo-01-notch.webp` ～ `demo-04-settings.webp`，单张 762 KB ～ 1.8 MB）；原始录屏与临时 MP4 保留在 `.gitignore` 的 `References/` 中未入库。
+  - `docs/assets/`：4 张去外框圆角化设置截图（`settings-*.png`、`feature-wheel.png`）+ 4 张直出 Retina 清晰度（`880×972`、`q=84`、**30fps**、圆角透明底）Animated WebP（`demo-01-notch.webp` ～ `demo-04-settings.webp`，单张 559 KB ～ 1.2 MB）；原始录屏与临时 MP4 保留在 `.gitignore` 的 `References/` 中未入库。
 - **验证结果**：
   - **素材与在线预览**：用户已在 GitHub 分支预览页验收通过并授权合并推送 `main`。
 - **下一步**：后续软件功能继续完善后，可再补充更详尽的特性介绍、Social Preview 封面图或仓库 About/Topics 标签。
