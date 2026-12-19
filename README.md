@@ -1,3 +1,5 @@
+<a id="readme-top"></a>
+
 <div align="center">
 
 <p>
@@ -13,15 +15,19 @@ When you've been staring at the screen for a while, it peeks out to remind you t
   <a href="https://github.com/cfyofjackie/resteye/releases/latest">
     <img src="https://img.shields.io/github/v/release/cfyofjackie/resteye?style=flat-square&color=F5C842&labelColor=1C1C1E" alt="Latest Release" />
   </a>
+  <a href="https://github.com/cfyofjackie/resteye/releases">
+    <img src="https://img.shields.io/github/downloads/cfyofjackie/resteye/total?style=flat-square&label=Downloads&color=34C759&labelColor=1C1C1E" alt="Total Downloads" />
+  </a>
   <img src="https://img.shields.io/badge/macOS-13%2B-1C1C1E?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-1C1C1E?style=flat-square" alt="Universal Binary" />
   <img src="https://img.shields.io/badge/Built%20with-Swift-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" />
 </p>
 
 <p>
-  <a href="#-download--quick-start"><strong>Download for macOS</strong></a> ·
+  <a href="#-install"><strong>Install</strong></a> ·
   <a href="#-demos">Demos</a> ·
-  <a href="#-screenshots">Screenshots</a> ·
+  <a href="#-screenshots--highlights">Features</a> ·
+  <a href="#-privacy">Privacy</a> ·
   <a href="#-build-from-source">Build from Source</a>
 </p>
 
@@ -49,9 +55,22 @@ When you've been staring at the screen for a while, it peeks out to remind you t
 
 ---
 
-## 🖼️ Screenshots
+## 📦 Install
 
-Three-tab Settings (**Reminders**, **Companions**, **Display & Scenes**) featuring **Monochrome** and native **macOS 26 Liquid Glass** appearances, 20 companions with shared live-eye tracking, and an optional hidden menu bar icon paired with a full native notch context menu (automatically restored on non-notch or clamshell external displays).
+Free for **macOS 13 Ventura and later**, Universal binary for **Apple Silicon** & **Intel** Macs.
+
+1. **[Download RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
+2. Launch **Rest Eye** from Applications. Click the companion icon in the menu bar (or right-click the notch panel) to view the next countdown, pause reminders, or open Settings.
+3. Looking for the `.zip` archive or release notes? Grab them from [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest).
+
+> [!NOTE]
+> This release is not yet notarized by Apple. If macOS blocks the first launch, verify it was downloaded from this repository, then go to **System Settings → Privacy & Security** and click **Open Anyway**. [Apple Support Guide](https://support.apple.com/en-us/102445)
+
+<p align="right"><a href="#readme-top">Back to top ⬆️</a></p>
+
+---
+
+## 🖼️ Screenshots & Highlights
 
 <p align="center">
   <img src="docs/assets/settings-reminder.png" width="31%" alt="Reminders & Rest settings" />
@@ -65,20 +84,21 @@ Three-tab Settings (**Reminders**, **Companions**, **Display & Scenes**) featuri
   <img src="docs/assets/feature-wheel.png" width="520" alt="3-row symmetrical magnetic ruler wheel" />
 </p>
 
+Plus:
+
+- **20 live-eye companions:** Cat, Golden Retriever, Beagle, Corgi, Husky, Red Panda, Fox, Koala, Tiger, and more — all sharing real-time pupil tracking and smiling rest animations.
+- **Thoughtful rest modes:** Look-away breaks with a time-adaptive window scene, close-eyes breaks, combined rests, gentle blink reminders, and manual away-from-screen breaks.
+- **Unobtrusive fullscreen behavior:** Temporarily pause reminders for the current fullscreen app without affecting others; automatically resumes when you exit fullscreen.
+- **Clean menu bar option:** Hide the menu bar icon and control everything via the native notch right-click menu (automatically restores the menu bar icon on non-notch or clamshell external displays).
+- **Native macOS aesthetics:** Switch between **Monochrome** and native **macOS 26 Liquid Glass** themes, with a tactile 3-row magnetic ruler wheel or native dropdown pickers.
+
+<p align="right"><a href="#readme-top">Back to top ⬆️</a></p>
+
 ---
 
-## 📦 Download & Quick Start
+## 🔒 Privacy
 
-Requires **macOS 13 or later** (Universal binary for **Apple Silicon** & **Intel** Macs).
-
-1. **[Download RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
-2. Launch **Rest Eye** from Applications. Click the companion icon in the menu bar (or right-click the notch panel) to check the countdown, pause reminders, or open Settings.
-3. Customize reminder intervals, pick from 20 companions, choose your rest mode, and configure per-app fullscreen pause behavior.
-
-> [!NOTE]
-> This release is not yet notarized by Apple. If macOS blocks the first launch, verify it was downloaded from this repository, then go to **System Settings → Privacy & Security** and click **Open Anyway**. [Apple Support Guide](https://support.apple.com/en-us/102445)
-
-Looking for the `.zip` archive or release notes? Visit [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest).
+Nothing leaves your Mac. **Rest Eye** runs 100% locally with no network requests, no analytics, no telemetry, and no camera access — blink reminders are gentle timed nudges and never watch your eyes.
 
 ---
 

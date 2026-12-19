@@ -1,3 +1,5 @@
+<a id="readme-top"></a>
+
 <div align="center">
 
 <p>
@@ -13,15 +15,19 @@
   <a href="https://github.com/cfyofjackie/resteye/releases/latest">
     <img src="https://img.shields.io/github/v/release/cfyofjackie/resteye?style=flat-square&color=F5C842&labelColor=1C1C1E" alt="Latest Release" />
   </a>
+  <a href="https://github.com/cfyofjackie/resteye/releases">
+    <img src="https://img.shields.io/github/downloads/cfyofjackie/resteye/total?style=flat-square&label=Downloads&color=34C759&labelColor=1C1C1E" alt="Total Downloads" />
+  </a>
   <img src="https://img.shields.io/badge/macOS-13%2B-1C1C1E?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-1C1C1E?style=flat-square" alt="Universal Binary" />
   <img src="https://img.shields.io/badge/Built%20with-Swift-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" />
 </p>
 
 <p>
-  <a href="#-下载与上手"><strong>下载 macOS 版</strong></a> ·
+  <a href="#-下载与安装"><strong>下载与安装</strong></a> ·
   <a href="#-功能演示">功能演示</a> ·
-  <a href="#-界面预览">界面预览</a> ·
+  <a href="#-界面与特性">界面与特性</a> ·
+  <a href="#-隐私说明">隐私说明</a> ·
   <a href="#-从源码构建">从源码构建</a>
 </p>
 
@@ -49,9 +55,22 @@
 
 ---
 
-## 🖼️ 界面预览
+## 📦 下载与安装
 
-设置页采用「提醒与休息」「陪伴角色」「显示与场景」三标签页，提供**纯黑白**与 **macOS 26 原生液态玻璃**双外观，支持隐藏菜单栏图标并搭配完整原生刘海右键菜单（无刘海或合盖接外接屏时自动恢复菜单栏入口）。
+免费开源，支持 **macOS 13 及以上**，通用架构适配 **Apple 芯片** 与 **Intel Mac**。
+
+1. **[下载 RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)**，打开后将 **Rest Eye** 拖入「Applications（应用程序）」。
+2. 从「应用程序」启动 Rest Eye，点击菜单栏里的角色图标（或在刘海面板右键），即可查看下次提醒倒计时、暂停提醒或打开设置。
+3. 需要 ZIP 格式或查看版本更新说明，请前往 [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest)。
+
+> [!NOTE]
+> 当前版本未经 Apple 公证。若首次打开被系统拦截，确认下载自本仓库后，前往「系统设置」→「隐私与安全性」点按「仍要打开」即可正常使用。[查看 Apple 官方说明](https://support.apple.com/zh-cn/102445)
+
+<p align="right"><a href="#readme-top">回到顶部 ⬆️</a></p>
+
+---
+
+## 🖼️ 界面与特性
 
 <p align="center">
   <img src="docs/assets/settings-reminder.png" width="31%" alt="提醒与休息设置页" />
@@ -65,20 +84,21 @@
   <img src="docs/assets/feature-wheel.png" width="520" alt="3 行对称刻度磁吸滚轮特写" />
 </p>
 
+更多细节：
+
+- **20 只活眼陪伴角色**：内置小猫、小金毛、比格、柯基、哈士奇、小熊猫、狐狸、考拉、小老虎等 20 只伙伴，全员共享实时瞳孔跟随与笑眼动画。
+- **温柔克制的休息方式**：支持望远休息（配随本机时间切换天色的风景窗）、闭眼小憩、组合休息、定时轻眨眼提示与主动离屏长休息。
+- **按应用隔离的全屏暂停**：全屏看视频时可针对当前应用临时暂停提醒，退出全屏后自动恢复，不误伤其他工作窗口。
+- **清爽隐藏菜单栏图标**：支持隐藏菜单栏图标并搭配完整原生刘海右键菜单；无刘海屏或合盖外接显示器时自动恢复菜单栏入口，绝不失联。
+- **原生 Mac 交互质感**：提供**纯黑白**与 **macOS 26 原生液态玻璃**双外观，支持带触控板微震反馈的 3 行对称刻度磁吸滚轮或原生下拉菜单。
+
+<p align="right"><a href="#readme-top">回到顶部 ⬆️</a></p>
+
 ---
 
-## 📦 下载与上手
+## 🔒 隐私说明
 
-支持 **macOS 13 及以上**，通用架构适配 **Apple 芯片** 与 **Intel Mac**。
-
-1. **[下载 RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)**，打开后将 **Rest Eye** 拖入「Applications（应用程序）」。
-2. 从「应用程序」启动 Rest Eye，点击菜单栏里的角色图标（或在刘海面板右键），即可查看下次提醒倒计时、暂停提醒或打开设置。
-3. 在设置中选择提醒间隔、陪伴角色、休息方式与展示位置；支持按前台应用隔离的全屏临时暂停，无打扰更省心。
-
-> [!NOTE]
-> 当前版本未经 Apple 公证。若首次打开被系统拦截，确认下载自本仓库后，前往「系统设置」→「隐私与安全性」点按「仍要打开」即可正常使用。[查看 Apple 官方说明](https://support.apple.com/zh-cn/102445)
-
-需要 ZIP 格式或想查看历史版本更新说明，请前往 [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest)。
+所有数据均留在你的 Mac 本地。**Rest Eye** 100% 本地原生运行，不联网、无统计追踪、无遥测上报，也绝不调用摄像头——眨眼提示仅为温柔的定时轻提醒，不会检测或拍摄你的眼睛。
 
 ---
 
