@@ -44,6 +44,7 @@ struct NotchMetrics {
     @Published var sleeping = false
     @Published var restMode = false
     @Published var blinkPrompt = false
+    @Published var updatePrompt = false
     @Published var session = EyeRestSession()
     @Published var configuredDuration = 20
     @Published var menuBar = false
@@ -51,10 +52,12 @@ struct NotchMetrics {
     @Published var idlePrompt = NotchCopyDeck.idlePrompts[0]
     @Published var finishedPrompt = NotchCopyDeck.finishedPrompts[0]
     @Published var blinkCopy = NotchCopyDeck.blinkPrompts[0]
+    var updater: AppUpdater?
 
     var showsShortcuts: Bool { menuBar || showNotchShortcuts }
 
     func expandedHeight(for metrics: NotchMetrics) -> CGFloat {
+        if updatePrompt { return metrics.height + 168 }
         if blinkPrompt { return metrics.height + 154 }
         if restMode { return metrics.openHeight }
         return metrics.height + 164
@@ -95,8 +98,104 @@ struct NotchMetrics {
         session.cancel()
         prepare(activity: activity)
         blinkPrompt = false
+        updatePrompt = false
         restMode = true
         onStart?()
+    }
+}
+
+struct NotchUpdatePromptView: View {
+    @ObservedObject var updater: AppUpdater
+    var dismiss: () -> Void
+    var keepInBackground: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Color.clear.frame(width: 60, height: 50)
+            switch updater.state {
+            case .available(let release):
+                Text("有新版本 \(release.tagName) 啦")
+                    .font(.system(size: 14, weight: .medium))
+                Text(updater.canInstallInPlace ? "点一下后台下载，准备好再重启更新" : "点击前往 GitHub 下载最新版")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.65))
+                HStack(spacing: 8) {
+                    Button("稍后再说") {
+                        updater.dismissNotchPromptForCurrentRelease()
+                        dismiss()
+                    }
+                    .buttonStyle(RestActionStyle())
+                    Button(updater.canInstallInPlace ? "下载更新" : "前往下载") {
+                        updater.downloadUpdate()
+                    }
+                    .buttonStyle(RestPrimaryActionStyle())
+                }
+            case .downloading(let release, let progress):
+                Text("正在下载 \(release.tagName)…")
+                    .font(.system(size: 14, weight: .medium))
+                HStack(spacing: 8) {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                        .tint(.white)
+                        .frame(width: 132)
+                    Text("\(Int(progress * 100))%")
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.72))
+                }
+                Button("后台下载", action: keepInBackground)
+                    .buttonStyle(RestActionStyle())
+            case .readyToRestart(let release, _):
+                Text("\(release.tagName) 已准备好啦")
+                    .font(.system(size: 14, weight: .medium))
+                Text("点击重启即可完成更新")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.65))
+                HStack(spacing: 8) {
+                    Button("稍后", action: dismiss)
+                        .buttonStyle(RestActionStyle())
+                    Button("重启以更新") {
+                        updater.restartToUpdate()
+                    }
+                    .buttonStyle(RestPrimaryActionStyle())
+                }
+            case .failed(let message):
+                Text("更新暂时没成功")
+                    .font(.system(size: 14, weight: .medium))
+                Text(message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    Button("关闭", action: dismiss)
+                        .buttonStyle(RestActionStyle())
+                    Button("前往下载页") {
+                        updater.openReleasePage()
+                        dismiss()
+                    }
+                    .buttonStyle(RestPrimaryActionStyle())
+                }
+            default:
+                Text("当前已是最新版本")
+                    .font(.system(size: 14, weight: .medium))
+                Button("好的", action: dismiss)
+                    .buttonStyle(RestActionStyle())
+            }
+        }
+        .foregroundStyle(.white)
+        .controlSize(.small)
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct RestPrimaryActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.black.opacity(configuration.isPressed ? 0.75 : 0.92))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(configuration.isPressed ? 0.82 : 0.96)))
+            .contentShape(RoundedRectangle(cornerRadius: 7))
     }
 }
 
@@ -214,7 +313,13 @@ struct NotchExperimentView: View {
         let surface = NotchSurface(topRadius: playback.expanded ? 14 : 6,
                                    bottomRadius: playback.expanded ? 22 : 12, floating: playback.menuBar)
         VStack(spacing: 4) {
-            if playback.blinkPrompt {
+            if playback.updatePrompt, let updater = playback.updater {
+                NotchUpdatePromptView(
+                    updater: updater,
+                    dismiss: { playback.onClose?() },
+                    keepInBackground: { playback.onClose?() }
+                )
+            } else if playback.blinkPrompt {
                 BlinkReminderView(copy: playback.blinkCopy, close: { playback.onClose?() })
             } else if playback.restMode {
                 EyeRestContent(playback: playback)
@@ -275,10 +380,12 @@ struct NotchExperimentView: View {
     private var contextMenuOpen = false
     private var quickMenuOpen = false
     var contextMenuStateProvider: (() -> NotchContextMenuState)?
-    var onTogglePause: (() -> Void)?
+    var onPause: ((PauseDuration) -> Void)?
+    var onResume: (() -> Void)?
     var onToggleFullscreenPause: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onQuit: (() -> Void)?
+    var updater: AppUpdater?
     var showNotchShortcuts = false {
         didSet { playback?.showNotchShortcuts = showNotchShortcuts }
     }
@@ -342,7 +449,8 @@ struct NotchExperimentView: View {
         let (mascot, dogInk) = mascotProvider()
         let hosting = RestHostingView(rootView: NotchExperimentView(playback: playback, metrics: metrics, shaded: shaded, mascot: mascot, dogInk: dogInk))
         hosting.contextMenuStateProvider = { [weak self] in self?.contextMenuStateProvider?() }
-        hosting.onTogglePause = { [weak self] in self?.onTogglePause?() }
+        hosting.onPause = { [weak self] duration in self?.onPause?(duration) }
+        hosting.onResume = { [weak self] in self?.onResume?() }
         hosting.onToggleFullscreenPause = { [weak self] in self?.onToggleFullscreenPause?() }
         hosting.onOpenSettings = { [weak self] in
             if !playback.session.running { self?.requestedClose = true }
@@ -515,6 +623,21 @@ struct NotchExperimentView: View {
         return NotchGazeMotion.PointerSample(location: point, offset: offset)
     }
 
+    func showUpdatePrompt(shaded: Bool, preferredScreen: NSScreen?) {
+        guard !isRestRunning else { return }
+        if let playback, !requestedClose, !closing {
+            playback.updater = updater
+            playback.blinkPrompt = false
+            playback.restMode = false
+            playback.updatePrompt = true
+            hold(for: 10)
+            if playback.menuBar, !quickMenuOpen { panel?.orderFrontRegardless() }
+            return
+        }
+        showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
+                         invitation: false, blinkReminder: false, updatePrompt: true, activity: nil, manual: true)
+    }
+
     func showBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
         guard panel == nil else { return false }
         show(shaded: shaded, preferredScreen: preferredScreen, blinkReminder: true)
@@ -524,16 +647,16 @@ struct NotchExperimentView: View {
     func previewBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) {
         guard panel == nil || requestedClose || closing else { return }
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
-                         invitation: false, blinkReminder: true, activity: nil, manual: true)
+                         invitation: false, blinkReminder: true, updatePrompt: false, activity: nil, manual: true)
     }
 
     func show(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool = false, invitation: Bool = false, blinkReminder: Bool = false, activity: EyeRestActivity? = nil) {
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: fromHover,
-                         invitation: invitation, blinkReminder: blinkReminder, activity: activity, manual: activity != nil)
+                         invitation: invitation, blinkReminder: blinkReminder, updatePrompt: false, activity: activity, manual: activity != nil)
     }
 
     private func showPresentation(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool, invitation: Bool,
-                                  blinkReminder: Bool, activity: EyeRestActivity?, manual: Bool) {
+                                  blinkReminder: Bool, updatePrompt: Bool, activity: EyeRestActivity?, manual: Bool) {
         if fromHover, restoreHiddenRest() { return }
         guard canPresent(), manual || canPresentAutomatically() else { return }
         if let panel, let playback {
@@ -541,7 +664,7 @@ struct NotchExperimentView: View {
                 if manual {
                     pendingManualPresentation = { [weak self] in
                         self?.showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
-                                               invitation: invitation, blinkReminder: blinkReminder, activity: activity, manual: true)
+                                               invitation: invitation, blinkReminder: blinkReminder, updatePrompt: updatePrompt, activity: activity, manual: true)
                     }
                 }
                 return
@@ -577,6 +700,8 @@ struct NotchExperimentView: View {
         playback.activityProvider = restActivity
         playback.configuredDuration = restDuration()
         playback.blinkPrompt = blinkReminder
+        playback.updatePrompt = updatePrompt
+        playback.updater = updater
         playback.onStart = { [weak self] in self?.hold(for: 12) }
         playback.onLater = { [weak self] in
             self?.requestedClose = true
@@ -591,7 +716,7 @@ struct NotchExperimentView: View {
         playback.onClose = { [weak self] in self?.requestedClose = true }
         self.playback = playback
         requestedClose = false
-        hold(for: blinkReminder ? 6 : (fromHover ? 0 : 4.5))
+        hold(for: updatePrompt ? 10 : (blinkReminder ? 6 : (fromHover ? 0 : 4.5)))
         if invitation { playback.beginActivity(activity, manual: manual) }
         panel.contentView = hostingView(playback: playback, metrics: metrics, shaded: shaded)
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -634,9 +759,14 @@ struct NotchExperimentView: View {
     }
 
     private func advancePresentation(_ playback: NotchPlayback) -> Bool {
+        let keepUpdateAlive: Bool = {
+            guard playback.updatePrompt, let state = playback.updater?.state else { return false }
+            if case .downloading = state { return true }
+            return false
+        }()
         guard !requestedClose, canPresent(),
               ProcessInfo.processInfo.systemUptime < holdUntil || (hoverGate.active && !playback.blinkPrompt)
-              || playback.session.running || contextMenuOpen else { return false }
+              || playback.session.running || contextMenuOpen || keepUpdateAlive else { return false }
         let duration = restDuration()
         if !playback.session.running, playback.configuredDuration != duration {
             playback.configuredDuration = duration
@@ -767,11 +897,13 @@ struct NotchContextMenuState {
 
 private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMenuDelegate {
     var contextMenuStateProvider: (() -> NotchContextMenuState?)?
-    var onTogglePause: (() -> Void)?
+    var onPause: ((PauseDuration) -> Void)?
+    var onResume: (() -> Void)?
     var onToggleFullscreenPause: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onQuit: (() -> Void)?
     var onMenuTracking: ((Bool) -> Void)?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
@@ -790,9 +922,15 @@ private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMe
             menu.addItem(.separator())
         }
 
-        let pauseTitle = (state?.isPaused == true) ? "继续提醒" : "暂停提醒"
-        let pauseIcon = (state?.isPaused == true) ? "play.circle" : "pause.circle"
-        menu.addItem(makeActionItem(title: pauseTitle, symbol: pauseIcon, action: #selector(togglePauseFromMenu)))
+        if state?.isPaused == true {
+            menu.addItem(makeActionItem(title: "继续提醒", symbol: "play.circle", action: #selector(resumeFromMenu)))
+        } else {
+            let pauseItem = NSMenuItem(title: "暂停提醒", action: nil, keyEquivalent: "")
+            pauseItem.isEnabled = true
+            pauseItem.image = NSImage(systemSymbolName: "pause.circle", accessibilityDescription: nil)
+            pauseItem.submenu = buildPauseDurationMenu()
+            menu.addItem(pauseItem)
+        }
 
         if let state, state.showsFullscreenPause {
             let fsTitle = state.isFullscreenTemporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒"
@@ -807,6 +945,14 @@ private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMe
         menu.delegate = self
         return menu
     }
+    private func buildPauseDurationMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(makeActionItem(title: PauseDuration.minutes30.title, symbol: PauseDuration.minutes30.systemImage, action: #selector(pause30MinutesFromMenu)))
+        menu.addItem(makeActionItem(title: PauseDuration.hour1.title, symbol: PauseDuration.hour1.systemImage, action: #selector(pause1HourFromMenu)))
+        menu.addItem(makeActionItem(title: PauseDuration.indefinite.title, symbol: PauseDuration.indefinite.systemImage, action: #selector(pauseIndefinitelyFromMenu)))
+        return menu
+    }
     private func makeActionItem(title: String, symbol: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
@@ -817,7 +963,10 @@ private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMe
     override func rightMouseDown(with event: NSEvent) {
         if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
     }
-    @objc private func togglePauseFromMenu() { onTogglePause?() }
+    @objc private func resumeFromMenu() { onResume?() }
+    @objc private func pause30MinutesFromMenu() { onPause?(.minutes30) }
+    @objc private func pause1HourFromMenu() { onPause?(.hour1) }
+    @objc private func pauseIndefinitelyFromMenu() { onPause?(.indefinite) }
     @objc private func toggleFullscreenPauseFromMenu() { onToggleFullscreenPause?() }
     @objc private func openSettingsFromMenu() { onOpenSettings?() }
     @objc private func quitFromMenu() { onQuit?() }

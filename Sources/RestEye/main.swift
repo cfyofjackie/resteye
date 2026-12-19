@@ -78,9 +78,50 @@ struct CatView: View, Animatable {
     }
 }
 
+@MainActor final class MenuPopoverState: ObservableObject {
+    @Published var showingPauseOptions = false
+}
+
+struct NativeStatusMenuHeaderView: View {
+    @ObservedObject var model: ReminderModel
+
+    private var statusDotColor: Color {
+        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
+            return .orange
+        }
+        return .green
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0)
+                .frame(width: 40, height: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("休息一下")
+                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(statusDotColor)
+                        .frame(width: 6.5, height: 6.5)
+                    Text(model.statusText)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(width: 242, height: 54, alignment: .leading)
+    }
+}
+
 struct MenuView: View {
     @ObservedObject var model: ReminderModel
     @ObservedObject var themeStore: SettingsUIThemeStore
+    @ObservedObject var popoverState: MenuPopoverState
     var openSettings: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -99,71 +140,97 @@ struct MenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0)
-                    .frame(width: 44, height: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("休息一下")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statusDotColor)
-                            .frame(width: 6.5, height: 6.5)
-                        Text(model.statusText)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .lineLimit(2)
+            if popoverState.showingPauseOptions && !model.paused {
+                ForEach(PauseDuration.allCases, id: \.self) { duration in
+                    MenuRowButton(
+                        title: duration.title,
+                        systemImage: duration.systemImage,
+                        isGlass: isGlass
+                    ) {
+                        model.pause(for: duration)
+                        popoverState.showingPauseOptions = false
                     }
                 }
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 4)
-            .padding(.bottom, 8)
-
-            Rectangle()
-                .fill(dividerColor)
-                .frame(height: 0.75)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-
-            MenuRowButton(
-                title: model.paused ? "继续提醒" : "暂停提醒",
-                systemImage: model.paused ? "play.circle" : "pause.circle",
-                isGlass: isGlass
-            ) {
-                model.togglePause()
-            }
-
-            if model.fullscreenPolicy.isFullscreen && model.fullScreenRemindersEnabled {
-                MenuRowButton(
-                    title: model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒",
-                    systemImage: model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled",
-                    isGlass: isGlass
-                ) {
-                    model.toggleFullscreenPause()
+            } else {
+                HStack(spacing: 10) {
+                    ChosenMascot(kind: model.mascot, ink: model.dogInk, shaded: model.shaded, eyeOpen: (model.mascot == .bichon || model.mascot.isDogPack) ? 1 : 0)
+                        .frame(width: 44, height: 38)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("休息一下")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(statusDotColor)
+                                .frame(width: 6.5, height: 6.5)
+                            Text(model.statusText)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .lineLimit(2)
+                        }
+                    }
                 }
-            }
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
 
-            MenuRowButton(title: "打开设置…", systemImage: "gearshape", isGlass: isGlass) {
-                openSettings()
-            }
+                Rectangle()
+                    .fill(dividerColor)
+                    .frame(height: 0.75)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
 
-            Rectangle()
-                .fill(dividerColor)
-                .frame(height: 0.75)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+                if model.paused {
+                    MenuRowButton(
+                        title: "继续提醒",
+                        systemImage: "play.circle",
+                        isGlass: isGlass
+                    ) {
+                        model.resume()
+                    }
+                } else {
+                    MenuRowButton(
+                        title: "暂停提醒",
+                        systemImage: "pause.circle",
+                        isGlass: isGlass
+                    ) {
+                        popoverState.showingPauseOptions = true
+                    }
+                }
 
-            MenuRowButton(title: "退出", systemImage: "power", isGlass: isGlass) {
-                NSApplication.shared.terminate(nil)
+                if model.fullscreenPolicy.isFullscreen && model.fullScreenRemindersEnabled {
+                    MenuRowButton(
+                        title: model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒",
+                        systemImage: model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled",
+                        isGlass: isGlass
+                    ) {
+                        model.toggleFullscreenPause()
+                    }
+                }
+
+                MenuRowButton(title: "打开设置…", systemImage: "gearshape", isGlass: isGlass) {
+                    openSettings()
+                }
+
+                Rectangle()
+                    .fill(dividerColor)
+                    .frame(height: 0.75)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+
+                MenuRowButton(title: "退出", systemImage: "power", isGlass: isGlass) {
+                    NSApplication.shared.terminate(nil)
+                }
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 10)
         .frame(width: 236)
         .background {
-            if !isGlass {
+            if isGlass {
+                GlassWindowBackdropView()
+                    .ignoresSafeArea()
+            } else {
                 (colorScheme == .dark ? Color(white: 0.09) : Color(white: 0.99))
                     .ignoresSafeArea()
             }
@@ -228,9 +295,11 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSMenuDelegate {
     let model = ReminderModel(monitorScreen: !CommandLine.arguments.contains("--isolated-test"))
     let themeStore = SettingsUIThemeStore()
+    let updater = AppUpdater()
+    let popoverState = MenuPopoverState()
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = NSPopover()
     var animationTimer: Timer?
@@ -265,7 +334,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
         }
         popover.behavior = .transient
         popover.delegate = self
-        let menuController = NSHostingController(rootView: MenuView(model: model, themeStore: themeStore, openSettings: { [weak self] in self?.openSettings() }))
+        let menuController = NSHostingController(rootView: MenuView(model: model, themeStore: themeStore, popoverState: popoverState, openSettings: { [weak self] in self?.openSettings() }))
         menuController.sizingOptions = .preferredContentSize
         popover.contentViewController = menuController
         model.onDue = { [weak self] in
@@ -307,10 +376,27 @@ private struct MenuRowButtonStyle: ButtonStyle {
                 isFullscreenTemporarilyPaused: self.model.fullscreenPolicy.temporarilyPaused
             )
         }
-        notchExperiment.onTogglePause = { [weak self] in self?.model.togglePause() }
+        notchExperiment.onPause = { [weak self] duration in self?.model.pause(for: duration) }
+        notchExperiment.onResume = { [weak self] in self?.model.resume() }
         notchExperiment.onToggleFullscreenPause = { [weak self] in self?.model.toggleFullscreenPause() }
         notchExperiment.onOpenSettings = { [weak self] in self?.openSettings() }
         notchExperiment.onQuit = { NSApp.terminate(nil) }
+        notchExperiment.updater = updater
+        updater.onUpdateDiscovered = { [weak self] _ in
+            guard let self, !self.notchExperiment.isRestRunning else { return }
+            self.notchExperiment.showUpdatePrompt(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
+        }
+        updater.onUpdateReadyToRestart = { [weak self] _ in
+            guard let self, !self.notchExperiment.isRestRunning else { return }
+            self.notchExperiment.showUpdatePrompt(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
+        }
+        let isAutomatedCheck = CommandLine.arguments.contains("--isolated-test")
+            || CommandLine.arguments.contains("--verify-backend-presentation")
+            || CommandLine.arguments.contains("--verify-screen-availability")
+            || CommandLine.arguments.contains("--verify-quick-menu")
+        if !isAutomatedCheck {
+            updater.startAutomaticChecks()
+        }
         notchExperiment.restDuration = { [weak self] in self?.model.restDuration ?? 20 }
         notchExperiment.restActivity = { [weak self] in self?.model.restActivity.resolve() ?? .lookingAway }
         notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
@@ -424,6 +510,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
         animationGeneration += 1
         popoverClicks.stop()
         modelObservers.removeAll()
+        updater.stop()
         notchExperiment.stop()
         model.stop()
     }
@@ -517,11 +604,78 @@ private struct MenuRowButtonStyle: ButtonStyle {
         model.refreshFullscreen()
         if popover.isShown {
             popover.performClose(nil)
-        } else if !notchExperiment.restoreHiddenRest() {
-            notchExperiment.prepareForQuickMenu()
+            return
+        }
+        guard !notchExperiment.restoreHiddenRest() else { return }
+        notchExperiment.prepareForQuickMenu()
+        if themeStore.theme == .liquidGlass && !CommandLine.arguments.contains("--verify-quick-menu") {
+            presentNativeStatusMenu(from: button)
+        } else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
     }
+
+    private func presentNativeStatusMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+
+        let headerView = NSHostingView(rootView: NativeStatusMenuHeaderView(model: model))
+        headerView.frame = NSRect(x: 0, y: 0, width: 242, height: 54)
+        let headerItem = NSMenuItem()
+        headerItem.view = headerView
+        menu.addItem(headerItem)
+        menu.addItem(.separator())
+
+        if model.paused {
+            menu.addItem(makeStatusMenuActionItem(title: "继续提醒", symbol: "play.circle", action: #selector(resumeFromStatusMenu)))
+        } else {
+            let pauseItem = NSMenuItem(title: "暂停提醒", action: nil, keyEquivalent: "")
+            pauseItem.isEnabled = true
+            pauseItem.image = NSImage(systemSymbolName: "pause.circle", accessibilityDescription: nil)
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            submenu.addItem(makeStatusMenuActionItem(title: PauseDuration.minutes30.title, symbol: PauseDuration.minutes30.systemImage, action: #selector(pause30MinutesFromStatusMenu)))
+            submenu.addItem(makeStatusMenuActionItem(title: PauseDuration.hour1.title, symbol: PauseDuration.hour1.systemImage, action: #selector(pause1HourFromStatusMenu)))
+            submenu.addItem(makeStatusMenuActionItem(title: PauseDuration.indefinite.title, symbol: PauseDuration.indefinite.systemImage, action: #selector(pauseIndefinitelyFromStatusMenu)))
+            pauseItem.submenu = submenu
+            menu.addItem(pauseItem)
+        }
+
+        if model.fullscreenPolicy.isFullscreen && model.fullScreenRemindersEnabled {
+            let title = model.fullscreenPolicy.temporarilyPaused ? "恢复本次全屏提醒" : "本次全屏暂停提醒"
+            let icon = model.fullscreenPolicy.temporarilyPaused ? "arrow.counterclockwise" : "rectangle.inset.filled"
+            menu.addItem(makeStatusMenuActionItem(title: title, symbol: icon, action: #selector(toggleFullscreenPauseFromStatusMenu)))
+        }
+
+        menu.addItem(makeStatusMenuActionItem(title: "打开设置…", symbol: "gearshape", action: #selector(openSettingsFromStatusMenu)))
+        menu.addItem(.separator())
+        menu.addItem(makeStatusMenuActionItem(title: "退出休息一下", symbol: "power", action: #selector(quitFromStatusMenu)))
+
+        statusItem.menu = menu
+        button.performClick(nil)
+    }
+
+    private func makeStatusMenuActionItem(title: String, symbol: String, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = true
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return item
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        statusItem.menu = nil
+        notchExperiment.quickMenuDidClose()
+    }
+
+    @objc private func resumeFromStatusMenu() { model.resume() }
+    @objc private func pause30MinutesFromStatusMenu() { model.pause(for: .minutes30) }
+    @objc private func pause1HourFromStatusMenu() { model.pause(for: .hour1) }
+    @objc private func pauseIndefinitelyFromStatusMenu() { model.pause(for: .indefinite) }
+    @objc private func toggleFullscreenPauseFromStatusMenu() { model.toggleFullscreenPause() }
+    @objc private func openSettingsFromStatusMenu() { openSettings() }
+    @objc private func quitFromStatusMenu() { NSApp.terminate(nil) }
     func popoverDidShow(_ notification: Notification) {
         if CommandLine.arguments.contains("--preview-menu") { print("RestEye settings: shown"); fflush(stdout) }
         popoverClicks.start(
@@ -546,6 +700,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
     func popoverDidClose(_ notification: Notification) {
         popoverClicks.stop()
+        popoverState.showingPauseOptions = false
         notchExperiment.quickMenuDidClose()
         if CommandLine.arguments.contains("--preview-menu") { print("RestEye settings: closed"); fflush(stdout) }
     }
@@ -574,7 +729,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
             window.backgroundColor = .clear
             window.hasShadow = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in self?.previewBlinkReminder() }))
+            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, updater: updater, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in self?.previewBlinkReminder() }))
             window.center()
             settingsWindow = window
         }

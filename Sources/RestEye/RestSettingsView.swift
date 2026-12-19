@@ -61,6 +61,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 struct RestSettingsView: View {
     @ObservedObject var model: ReminderModel
     @ObservedObject var themeStore: SettingsUIThemeStore
+    @ObservedObject var updater: AppUpdater
     var previewLongBreak: () -> Void
     var previewBlink: () -> Void
 
@@ -153,6 +154,12 @@ struct RestSettingsView: View {
                     .padding(.top, 34)
                     .padding(.bottom, 12)
 
+                if updater.state.hasActionableUpdate {
+                    updateBanner
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 10)
+                }
+
                 tabBar
                     .padding(.horizontal, 22)
                     .padding(.bottom, 12)
@@ -230,6 +237,68 @@ struct RestSettingsView: View {
             SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
             Spacer(minLength: 8)
         }
+    }
+
+    @ViewBuilder
+    private var updateBanner: some View {
+        let bannerFill: Color = isGlass
+            ? (colorScheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.45))
+            : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045))
+        let bannerStroke: Color = colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.09)
+
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            switch updater.state {
+            case .available(let release):
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("发现新版本 \(release.tagName)")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text(updater.canInstallInPlace ? "下载完成后点击重启即可更新" : "可前往 GitHub 下载最新版")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                SettingsActionButton(updater.canInstallInPlace ? "下载更新" : "前往下载", isGlass: isGlass) {
+                    updater.downloadUpdate()
+                }
+            case .downloading(let release, let progress):
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("正在下载 \(release.tagName) · \(Int(progress * 100))%")
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                }
+                Spacer(minLength: 4)
+            case .readyToRestart(let release, _):
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(release.tagName) 已准备就绪")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("重启应用即可自动完成更新")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                SettingsActionButton("重启以更新", isGlass: isGlass) {
+                    updater.restartToUpdate()
+                }
+            default:
+                EmptyView()
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(bannerFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(bannerStroke, lineWidth: 0.75)
+        )
     }
 
     @ViewBuilder
@@ -555,6 +624,68 @@ struct RestSettingsView: View {
                     selection: $themeStore.pickerStyle,
                     isGlass: isGlass
                 )
+            }
+        }
+
+        SettingsCardSection("软件更新", isGlass: isGlass) {
+            SettingsRow("当前版本 v\(updater.currentVersionString)", subtitle: updateStatusSubtitle) {
+                updateActionControl
+            }
+        }
+    }
+
+    private var updateStatusSubtitle: String {
+        switch updater.state {
+        case .idle:
+            return "自动检查 GitHub Releases 新版本，有更新时小动物会从刘海提醒你。"
+        case .checking:
+            return "正在检查是否有新版本…"
+        case .upToDate:
+            return "当前已是最新版本。"
+        case .available(let release):
+            return updater.canInstallInPlace
+                ? "发现新版本 \(release.tagName)，可后台下载后一键重启更新。"
+                : "发现新版本 \(release.tagName)，请前往 GitHub 下载安装包。"
+        case .downloading(let release, let progress):
+            return "正在下载 \(release.tagName)（\(Int(progress * 100))%）…"
+        case .readyToRestart(let release, _):
+            return "\(release.tagName) 已下载完成，点击右侧按钮重启即可更新。"
+        case .failed(let message):
+            return message
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionControl: some View {
+        switch updater.state {
+        case .checking:
+            ProgressView()
+                .controlSize(.small)
+        case .available:
+            SettingsActionButton(updater.canInstallInPlace ? "下载更新" : "前往下载", isGlass: isGlass) {
+                updater.downloadUpdate()
+            }
+        case .downloading(_, let progress):
+            Text("\(Int(progress * 100))%")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        case .readyToRestart:
+            SettingsActionButton("重启以更新", isGlass: isGlass) {
+                updater.restartToUpdate()
+            }
+        case .failed:
+            HStack(spacing: 8) {
+                SettingsActionButton("重试", isGlass: isGlass) {
+                    updater.checkForUpdates(userInitiated: true)
+                }
+                SettingsActionButton("下载页", isGlass: isGlass) {
+                    updater.openReleasePage()
+                }
+            }
+        case .idle, .upToDate:
+            SettingsActionButton("检查更新", isGlass: isGlass) {
+                updater.checkForUpdates(userInitiated: true)
             }
         }
     }
@@ -935,7 +1066,10 @@ private struct VerticalMagneticWheelPopover<Value: Hashable>: View {
             }
         }
         .background {
-            if !isGlass {
+            if isGlass {
+                GlassWindowBackdropView()
+                    .ignoresSafeArea()
+            } else {
                 (colorScheme == .dark ? Color(white: 0.11) : Color(white: 0.99))
                     .ignoresSafeArea()
             }
