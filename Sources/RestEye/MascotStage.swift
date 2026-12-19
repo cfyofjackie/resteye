@@ -38,6 +38,7 @@ struct MascotStage: View {
 
     private var cue: MascotCue {
         if playback.sleeping { return .sleeping }
+        if playback.updatePrompt { return playback.menuBar ? .greeting : .notchGreeting }
         if playback.blinkPrompt { return .blinking }
         if !playback.restMode { return playback.menuBar ? .greeting : .notchGreeting }
         switch playback.session.phase {
@@ -51,6 +52,7 @@ struct MascotStage: View {
     }
 
     private var layout: MascotStageLayout {
+        if playback.updatePrompt { return .init(y: 25, size: 60) }
         if playback.blinkPrompt { return .init(y: 25, size: 60) }
         if !playback.restMode {
             return playback.showsShortcuts ? .init(y: 26, size: 60) : .init(y: 59, size: 108)

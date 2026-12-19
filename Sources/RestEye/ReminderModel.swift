@@ -1,6 +1,36 @@
 import AppKit
 import Combine
 
+enum PauseDuration: CaseIterable, Equatable {
+    case minutes30
+    case hour1
+    case indefinite
+
+    var title: String {
+        switch self {
+        case .minutes30: return "暂停 30 分钟"
+        case .hour1: return "暂停 1 小时"
+        case .indefinite: return "直到手动恢复"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .minutes30: return "clock"
+        case .hour1: return "clock.badge.checkmark"
+        case .indefinite: return "pause.circle"
+        }
+    }
+
+    var seconds: Int? {
+        switch self {
+        case .minutes30: return 30 * 60
+        case .hour1: return 60 * 60
+        case .indefinite: return nil
+        }
+    }
+}
+
 @MainActor final class ReminderModel: ObservableObject {
     @Published var mascot: MascotKind = MascotKind(rawValue: UserDefaults.standard.string(forKey: "mascotKind") ?? "") ?? (Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? .golden : .cat) {
         didSet { UserDefaults.standard.set(mascot.rawValue, forKey: "mascotKind") }
@@ -11,6 +41,8 @@ import Combine
     }
     let shaded = false
     @Published var paused = false
+    @Published private(set) var pauseRemaining: Int?
+    private var pauseDeadline: CountdownDeadline?
     @Published private(set) var screenPolicy = ScreenAvailabilityPolicy()
     private var screenMonitor: ScreenAvailabilityMonitor?
     var onScreenUnavailable: (() -> Void)?
@@ -129,7 +161,19 @@ import Combine
         guard !screenPolicy.unavailable else { return }
         refreshFullscreen()
         guard !fullscreenPolicy.suppressesAutomaticReminders else { return }
-        guard !paused else { return }
+        if paused {
+            if let pauseDeadline {
+                let left = max(0, Int(ceil(pauseDeadline.secondsLeft(now: now))))
+                if left == 0 {
+                    resume(at: now)
+                } else {
+                    pauseRemaining = left
+                    return
+                }
+            } else {
+                return
+            }
+        }
         remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
         if remaining == 0 {
             restart(at: now)
@@ -173,7 +217,12 @@ import Combine
         if suppressed { onFullscreenSuppression?() }
     }
     var statusText: String {
-        if paused { return "提醒已暂停" }
+        if paused {
+            if let pauseRemaining {
+                return "已暂停 · \(Self.formatCountdown(pauseRemaining)) 后恢复"
+            }
+            return "提醒已暂停"
+        }
         if screenPolicy.unavailable { return "屏幕休息期间已暂停提醒" }
         if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
         return "下次提醒还有 \(countdown)"
@@ -196,15 +245,46 @@ import Combine
     }
     func snooze() {
         paused = false
+        pauseRemaining = nil
+        pauseDeadline = nil
         restartBlink()
         resetRestCountdown(seconds: 5 * 60)
     }
-    func togglePause() {
-        paused.toggle()
-        if !paused {
-            resetRestCountdown(seconds: remaining)
-            blinkClock.postpone(seconds: blinkRemaining)
+    func pause(for duration: PauseDuration, at now: Date? = nil) {
+        paused = true
+        if let seconds = duration.seconds {
+            pauseRemaining = seconds
+            pauseDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
+        } else {
+            pauseRemaining = nil
+            pauseDeadline = nil
         }
     }
-    var countdown: String { String(format: "%02d:%02d", remaining / 60, remaining % 60) }
+    func resume(at now: Date? = nil) {
+        guard paused else { return }
+        paused = false
+        pauseRemaining = nil
+        pauseDeadline = nil
+        resetRestCountdown(seconds: remaining, at: now)
+        blinkClock.postpone(seconds: blinkRemaining, at: now)
+    }
+    func togglePause() {
+        if paused {
+            resume()
+        } else {
+            pause(for: .indefinite)
+        }
+    }
+    var countdown: String { Self.formatCountdown(remaining) }
+
+    static func formatCountdown(_ seconds: Int) -> String {
+        let clamped = max(0, seconds)
+        let hours = clamped / 3600
+        let minutes = (clamped % 3600) / 60
+        let secs = clamped % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%02d:%02d", minutes, secs)
+    }
 }

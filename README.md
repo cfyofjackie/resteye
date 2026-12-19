@@ -59,7 +59,7 @@ When you've been staring at the screen for a while, it peeks out to remind you t
 
 Free for **macOS 13 Ventura and later**, Universal binary for **Apple Silicon** & **Intel** Macs.
 
-1. **[Download RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
+1. **[Download RestEye-0.3.1-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.1/RestEye-0.3.1-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
 2. Launch **Rest Eye** from Applications. Click the companion icon in the menu bar (or right-click the notch panel) to view the next countdown, pause reminders, or open Settings.
 3. Looking for the `.zip` archive or release notes? Grab them from [GitHub Releases](https://github.com/cfyofjackie/resteye/releases/latest).
 

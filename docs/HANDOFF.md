@@ -3,8 +3,8 @@
 ## 当前发布
 
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
-- [v0.3.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.0)：包含 20 只陪伴角色、三标签页设置界面、可隐藏菜单栏图标 + 完整原生刘海右键菜单，以及全量后端计时/状态机/面板生命周期重构；安装附件为通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.3.0-macOS.dmg`）和 ZIP（`RestEye-0.3.0-macOS.zip`）。
-- 历史版本：[v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1)（`ad2c3a7`）、[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
+- [v0.3.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.1)（`af55b42`）：新增应用内一键「重启以更新」（`Restart to Update` + 刘海小动物探头报信 + 设置页更新提示）、多档位定时暂停原生子菜单（30 分钟 / 1 小时 / 直到手动恢复），以及「液态玻璃」模式下菜单栏与刘海全面统一为苹果原生 `NSMenu`；安装附件为通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.3.1-macOS.dmg`）和 ZIP（`RestEye-0.3.1-macOS.zip`）。
+- 历史版本：[v0.3.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.0)、[v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1)（`ad2c3a7`）、[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
 
 ## Orca 新会话
@@ -21,6 +21,23 @@
 > 先读 AGENTS.md 和 docs/HANDOFF.md。这一轮只讨论。请对比分支里的相关改动，给出下一步实现建议。
 
 ## 最近交接
+
+### `cfyofjackie/feat/some-new-features`（多档位暂停原生子菜单 + 应用内 `Restart to Update` + 原生液态玻璃菜单，已发布 `v0.3.1`）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于 `main` `ec9f8af`，**已快进合并到 `main`、已推送远程 `origin/main` 并发布 GitHub Release `v0.3.1`**）。
+- **代码提交**：`161f3c2`、`af55b42`（版本标签 `v0.3.1` 指向 `af55b42`）。
+- **改动要点**：
+  - [ROADMAP.md](./ROADMAP.md)：沉淀完整分期功能规划（含 Onboarding 自主微动效、陪伴角色页微动效、外接显示器与隐藏菜单栏图标冲突的边界策略、下载次数统计、设置页折叠开关等）。
+  - [ReminderModel.swift](../Sources/RestEye/ReminderModel.swift)：新增 `PauseDuration`（`暂停 30 分钟` / `暂停 1 小时` / `直到手动恢复`）、单调时钟自动恢复与 `已暂停 · MM:SS 后恢复` 状态文案。
+  - [NotchExperiment.swift](../Sources/RestEye/NotchExperiment.swift) & [main.swift](../Sources/RestEye/main.swift)：刘海右键菜单保持简洁状态头，并将「暂停提醒」升级为苹果原生 `NSMenu` 子菜单（`暂停 30 分钟` / `暂停 1 小时` / `直到手动恢复`）；「液态玻璃」模式下点击菜单栏图标改用苹果原生 `NSMenu`（顶部通过透明底 `NativeStatusMenuHeaderView` 保留小猫头像与实时倒计时，下方带原生「暂停提醒 >」子菜单），与 macOS 26 原生液态玻璃完全统一；「纯黑白」模式继续保留极简纯黑白弹窗。
+  - [AppUpdater.swift](../Sources/RestEye/AppUpdater.swift)、[MascotStage.swift](../Sources/RestEye/MascotStage.swift)、[RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：实现 GitHub Releases 自动版本检查、刘海小动物探头更新提醒、后台下载 `.zip` 校验并一键「重启以更新」（支持 `--simulate-update` 本地模拟演示；只读卷自动降级为打开下载页）、设置页顶部更新提示横幅与「软件更新」卡片。
+  - [PauseAndUpdateChecks.swift](../Tests/PauseAndUpdateChecks.swift)：新增定时暂停、自动恢复、提前恢复、无限期暂停与 `SemanticVersion` 比对检查。
+  - [RestEye-Info.plist](../Support/RestEye-Info.plist)、[README.md](../README.md)、[README_ZH.md](../README_ZH.md)：版本升级至 `0.3.1`（Build `301`），更新双语 README 下载链接。
+- **验证结果**：
+  - **编译与自动检查**：通用架构 `swift build -c release --arch arm64 --arch x86_64` 通过（`file` 校验包含 `x86_64` + `arm64`）；`Tests/check-screen-availability.py`、`ExtendedRestChecks`、`MascotMotionChecks`、`NotchGazeMotionChecks`、`PauseAndUpdateChecks` 全部 `PASS`。
+  - **实际安装启动与分发包**：已构建并 ad-hoc 签名 `Releases/v0.3.1/Rest Eye.app`、`RestEye-0.3.1-macOS.dmg`（SHA-256 `47a34fc9…`，复用定制安装窗布局）与 `RestEye-0.3.1-macOS.zip`（SHA-256 `2b1b8214…`）。
+  - **用户体验验收**：用户已在隔离测试包实机验收通过刘海小动物更新报信、原生「暂停提醒 >」子菜单与菜单栏原生液态玻璃菜单。
+- **下一步**：后续可按 [ROADMAP.md](./ROADMAP.md) 从最新 `main` 逐期开启新分支推进（如 Onboarding 与角色微动效、外接显示器自动切换、下载量统计、设置页折叠开关）。
 
 ### `cfyofjackie/feat/repo-decoration`（GitHub 仓库首页与中英双语 README 视觉美化）
 
