@@ -71,7 +71,7 @@
 
 支持 **macOS 13 及以上**，通用架构适配 **Apple 芯片** 与 **Intel Mac**。
 
-1. **[下载 RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)**，打开后将 **Rest Eye** 拖入「Applications（应用程序）」。
+1. **[下载 RestEye-0.3.1-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.1/RestEye-0.3.1-macOS.dmg)**，打开后将 **Rest Eye** 拖入「Applications（应用程序）」。
 2. 从「应用程序」启动 Rest Eye，点击菜单栏里的角色图标（或在刘海面板右键），即可查看下次提醒倒计时、暂停提醒或打开设置。
 3. 在设置中选择提醒间隔、陪伴角色、休息方式与展示位置；支持按前台应用隔离的全屏临时暂停，无打扰更省心。
 

@@ -71,7 +71,7 @@ Three-tab Settings (**Reminders**, **Companions**, **Display & Scenes**) featuri
 
 Requires **macOS 13 or later** (Universal binary for **Apple Silicon** & **Intel** Macs).
 
-1. **[Download RestEye-0.3.0-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.0/RestEye-0.3.0-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
+1. **[Download RestEye-0.3.1-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.1/RestEye-0.3.1-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
 2. Launch **Rest Eye** from Applications. Click the companion icon in the menu bar (or right-click the notch panel) to check the countdown, pause reminders, or open Settings.
 3. Customize reminder intervals, pick from 20 companions, choose your rest mode, and configure per-app fullscreen pause behavior.
 
