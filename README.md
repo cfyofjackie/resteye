@@ -57,7 +57,7 @@ When you've been staring at the screen for a while, it peeks out to remind you t
 
 ## 📦 Install
 
-Free for **macOS 13 Ventura and later**, Universal binary for **Apple Silicon** & **Intel** Macs.
+Free to use with an open-source core, for **macOS 13 Ventura and later** (Universal binary for **Apple Silicon** & **Intel** Macs).
 
 1. **[Download RestEye-0.3.1-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.1/RestEye-0.3.1-macOS.dmg)** and drag **Rest Eye** into your `Applications` folder.
 2. Launch **Rest Eye** from Applications. Click the companion icon in the menu bar (or right-click the notch panel) to view the next countdown, pause reminders, or open Settings.
@@ -121,3 +121,12 @@ swift build -c release
 - Website preview: open [Website/index.html](Website/index.html) locally in your browser to try the interactive notch preview.
 
 </details>
+
+---
+
+## 📄 License & Usage
+
+- **Source code:** Unless otherwise noted, the source code is licensed under the [MIT License](LICENSE). You are free to use, modify, and distribute it; copies or substantial portions of the software must retain the original copyright notice and license text. Linking back to `github.com/cfyofjackie/resteye` is appreciated.
+- **Companion artwork & character designs:** All companion illustrations (`Sources/RestEye/Resources/Mascots/`), character-specific drawing code for the 3 natively drawn companions, icons, and promotional media are **excluded from the MIT License** and remain **All Rights Reserved**. They may be used for personal use, local builds, and development of this repository; if you distribute a derivative product without prior written permission, you must remove or replace these protected assets and branding. See [COPYRIGHT.md](COPYRIGHT.md) for details.
+- **Branding:** The **Rest Eye** name, logo, and brand identifiers are not covered by the MIT License and may not be used to brand other products or imply official endorsement.
+- **Open-core scope:** Rest Eye follows an open-core model. Core eye-care functionality is open-sourced under the MIT License, and the current 20 companions are included in this repository under the separate artwork terms above. Future advanced features and additional companion packs may be offered separately under closed-source or commercial terms.

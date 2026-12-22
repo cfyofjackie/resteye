@@ -57,7 +57,7 @@
 
 ## 📦 下载与安装
 
-免费开源，支持 **macOS 13 及以上**，通用架构适配 **Apple 芯片** 与 **Intel Mac**。
+免费使用，核心代码开源。支持 **macOS 13 及以上**，通用架构适配 **Apple 芯片** 与 **Intel Mac**。
 
 1. **[下载 RestEye-0.3.1-macOS.dmg](https://github.com/cfyofjackie/resteye/releases/download/v0.3.1/RestEye-0.3.1-macOS.dmg)**，打开后将 **Rest Eye** 拖入「Applications（应用程序）」。
 2. 从「应用程序」启动 Rest Eye，点击菜单栏里的角色图标（或在刘海面板右键），即可查看下次提醒倒计时、暂停提醒或打开设置。
@@ -121,3 +121,12 @@ swift build -c release
 - 官网筹备中，可直接在浏览器打开本地的 [Website/index.html](Website/index.html) 预览产品介绍与刘海互动。
 
 </details>
+
+---
+
+## 📄 协议与使用说明
+
+- **源代码**：除另有明确声明的内容外，本项目源代码采用 [MIT License](LICENSE) 开源，允许自由使用、修改、分发及商业使用。使用本软件的副本或实质性部分时，须保留原始版权声明及许可声明；欢迎注明项目来源（`github.com/cfyofjackie/resteye`）。
+- **角色形象与美术素材**：本项目的陪伴角色插画（`Sources/RestEye/Resources/Mascots/`）、3 只原生绘制角色（小猫、小金毛、比格）的专属造型绘制代码、应用图标及宣传素材均**不属于 MIT 授权范围**，作者保留所有权利（All Rights Reserved）。允许随本项目进行个人使用、本地构建及开发测试；未经作者事先书面许可，分发基于本项目代码开发的衍生产品时，须移除或替换受保护的角色美术、专属绘制代码及品牌标识。具体范围见 [COPYRIGHT.md](COPYRIGHT.md)。
+- **品牌声明**：**Rest Eye** 名称、Logo 及相关品牌标识不包含在 MIT 授权范围内。未经许可，不得将其作为其他产品的品牌标识，或暗示与原项目存在官方关联或背书。
+- **开源范围**：Rest Eye 采用开放核心（Open Core）模式。核心护眼功能的源代码采用 MIT 协议开源，当前版本随附 20 只基础陪伴角色，其形象与美术素材适用上述独立版权条款；未来的进阶功能及新增角色包可能会以闭源或商业授权方式独立提供。
