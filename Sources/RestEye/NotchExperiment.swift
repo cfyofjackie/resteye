@@ -889,6 +889,7 @@ private final class RestPanel: NSPanel {
 
 struct NotchContextMenuState {
     let statusText: String
+    let resumeTitle: String
     let isPaused: Bool
     let isStatusWarning: Bool
     let showsFullscreenPause: Bool
@@ -911,25 +912,25 @@ private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMe
         let state = contextMenuStateProvider?()
 
         if let state {
-            let status = NSMenuItem(title: state.statusText, action: nil, keyEquivalent: "")
-            status.isEnabled = false
-            let dotColor: NSColor = state.isStatusWarning ? .systemOrange : .systemGreen
-            let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
-                .applying(.init(paletteColors: [dotColor]))
-            status.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-                .withSymbolConfiguration(dotConfig)
-            menu.addItem(status)
+            if state.isPaused {
+                let resumeItem = makeActionItem(title: state.resumeTitle, symbol: "play.circle.fill", action: #selector(resumeFromMenu))
+                let orangeConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+                    .applying(.init(paletteColors: [.systemOrange]))
+                resumeItem.image = NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(orangeConfig)
+                menu.addItem(resumeItem)
+            } else {
+                let statusPauseItem = NSMenuItem(title: state.statusText, action: nil, keyEquivalent: "")
+                statusPauseItem.isEnabled = true
+                let dotColor: NSColor = state.isStatusWarning ? .systemOrange : .systemGreen
+                let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+                    .applying(.init(paletteColors: [dotColor]))
+                statusPauseItem.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(dotConfig)
+                statusPauseItem.submenu = buildPauseDurationMenu()
+                menu.addItem(statusPauseItem)
+            }
             menu.addItem(.separator())
-        }
-
-        if state?.isPaused == true {
-            menu.addItem(makeActionItem(title: "继续提醒", symbol: "play.circle", action: #selector(resumeFromMenu)))
-        } else {
-            let pauseItem = NSMenuItem(title: "暂停提醒", action: nil, keyEquivalent: "")
-            pauseItem.isEnabled = true
-            pauseItem.image = NSImage(systemSymbolName: "pause.circle", accessibilityDescription: nil)
-            pauseItem.submenu = buildPauseDurationMenu()
-            menu.addItem(pauseItem)
         }
 
         if let state, state.showsFullscreenPause {

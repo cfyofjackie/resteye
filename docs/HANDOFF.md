@@ -22,16 +22,16 @@
 
 ## 最近交接
 
-### `fix/resume-paused-reminder`（修复原生菜单关闭竞态 + 设置页新增「继续提醒」按钮）
+### `fix/resume-paused-reminder`（倒计时与暂停/恢复开关合一 + 修复原生菜单关闭竞态）
 
-- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于最新 `main` `c88096a`，本地已提交，尚未合并 `main` 与推送远程）。
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于最新 `main` `41ab4f4`，本地已提交，尚未合并 `main` 与推送远程）。
 - **改动要点**：
-  - [main.swift](../Sources/RestEye/main.swift)：在 `AppDelegate` 中用 `activeStatusMenu` 保活原生状态栏菜单，并将 `menuDidClose` 中 `statusItem.menu = nil` 延迟到 `DispatchQueue.main.async` 清理，避免 AppKit 在派发菜单项 action 前同步清空菜单导致点击丢失。
-  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：当处于暂停状态（`model.paused == true`）时，在设置页头部状态栏右侧显示「继续提醒」按钮（适配纯黑白与液态玻璃双主题），一键即可取消定时/手动暂停并恢复提醒。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：去掉额外按钮，将设置页头部状态行升级为可点击状态胶囊——运行中点击弹出 30 分钟 / 1 小时 / 直到手动恢复菜单；暂停中悬停提示「点击继续提醒」，直接点击立即恢复。
+  - [NotchExperiment.swift](../Sources/RestEye/NotchExperiment.swift)、[main.swift](../Sources/RestEye/main.swift)、[ReminderModel.swift](../Sources/RestEye/ReminderModel.swift)：刘海右键菜单、菜单栏原生液态玻璃菜单及纯黑白弹窗均改为方案一合一交互（运行中倒计时行本身带 `>` 原生子菜单可选暂停时长；暂停中同一位置变为可点击的 `▶️ 继续提醒 · 剩 MM:SS`，一点即恢复），同时延迟清理 `statusItem.menu` 避免 AppKit 关闭竞态。
 - **验证结果**：
   - **编译与自动检查**：`swift build -c release` 零警告通过；`Tests/check-screen-availability.py` 与 `PauseAndUpdateChecks` 全部 `PASS`。
-  - **实际安装启动**：尚未构建本地测试包（按需打包或并入下一版本）。
-  - **用户体验验收**：待实机确认设置页「继续提醒」按钮交互，验收后合并回 `main`。
+  - **实际安装启动**：已构建并临时签名独立测试包 `TestBuilds/resume-paused-preview/Rest Eye Test.app`（Bundle ID：`local.rest-eye.resume-paused-test`，与正式版偏好隔离）。
+  - **用户体验验收**：待实机体验方案一的三处合一交互，验收后合并回 `main`。
 - **下一步**：验收通过后合并到 `main`（可独立推送或随下一个小版本一起发布）。
 
 ### `cfyofjackie/feat/some-new-features`（多档位暂停原生子菜单 + 应用内 `Restart to Update` + 原生液态玻璃菜单，已发布 `v0.3.1`）

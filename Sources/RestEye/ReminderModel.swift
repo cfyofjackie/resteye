@@ -227,6 +227,12 @@ enum PauseDuration: CaseIterable, Equatable {
         if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
         return "下次提醒还有 \(countdown)"
     }
+    var resumeActionTitle: String {
+        if let pauseRemaining {
+            return "继续提醒 · 剩 \(Self.formatCountdown(pauseRemaining))"
+        }
+        return "继续提醒 · 已暂停"
+    }
     func restartBlink() { restartBlink(at: nil) }
 
     private func restartBlink(at now: Date?) {

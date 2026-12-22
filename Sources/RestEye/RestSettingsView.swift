@@ -236,12 +236,6 @@ struct RestSettingsView: View {
                 .frame(width: 52, height: 42)
             SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
             Spacer(minLength: 8)
-            if model.paused {
-                SettingsActionButton("继续提醒", isGlass: isGlass) {
-                    model.resume()
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                }
-            }
         }
     }
 
@@ -1233,9 +1227,17 @@ private struct SettingsStatusHeader: View {
     @ObservedObject var model: ReminderModel
     let isIsolatedTest: Bool
     let isGlass: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
+    @State private var anchorView: NSView?
+
+    private var canTogglePause: Bool {
+        !isIsolatedTest && !model.screenPolicy.unavailable && !model.fullscreenPolicy.suppressesAutomaticReminders
+    }
 
     private var statusLine: String {
         if isIsolatedTest { return "角色测试版 · 不自动提醒" }
+        if model.paused && hovering { return "点击继续提醒" }
         if Bundle.main.bundleIdentifier == "local.rest-eye.beta" { return "测试版 · \(model.statusText)" }
         return model.statusText
     }
@@ -1248,20 +1250,82 @@ private struct SettingsStatusHeader: View {
         return isGlass ? .green : Color(red: 0.92, green: 0.74, blue: 0.14)
     }
 
+    private var pillFill: Color {
+        guard canTogglePause else { return .clear }
+        if hovering {
+            return colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.075)
+        }
+        if model.paused {
+            return colorScheme == .dark ? Color.orange.opacity(0.14) : Color.orange.opacity(0.11)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             Text("给眼睛留一点休息时间")
                 .font(.system(size: 16.5, weight: .semibold))
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 6.5, height: 6.5)
-                Text(statusLine)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+            Button {
+                guard canTogglePause else { return }
+                if model.paused {
+                    model.resume()
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                } else {
+                    presentPauseMenu()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if model.paused && hovering {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.orange)
+                    } else {
+                        Circle()
+                            .fill(statusDotColor)
+                            .frame(width: 6.5, height: 6.5)
+                    }
+                    Text(statusLine)
+                        .font(.system(size: 12, weight: model.paused ? .medium : .regular))
+                        .foregroundStyle(model.paused ? .primary : .secondary)
+                        .monospacedDigit()
+                    if canTogglePause && !model.paused {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .padding(.horizontal, canTogglePause ? 8 : 0)
+                .padding(.vertical, canTogglePause ? 3.5 : 0)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(pillFill)
+                )
+                .contentShape(Capsule())
             }
+            .buttonStyle(.plain)
+            .disabled(!canTogglePause)
+            .background(MenuAnchorBridge(anchorView: $anchorView))
+            .onHover { hovering = $0 }
         }
+    }
+
+    private func presentPauseMenu() {
+        guard let anchor = anchorView else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for duration in PauseDuration.allCases {
+            let item = NSMenuItem(title: duration.title, action: #selector(MenuActionTarget.select(_:)), keyEquivalent: "")
+            let target = MenuActionTarget {
+                model.pause(for: duration)
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            item.target = target
+            item.representedObject = target
+            item.isEnabled = true
+            item.image = NSImage(systemSymbolName: duration.systemImage, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
 }
 
