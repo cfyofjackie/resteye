@@ -113,11 +113,11 @@ private struct GitHubReleaseResponse: Decodable {
     private var simulatedMode = false
 
     var currentVersionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.2"
     }
 
     var currentVersion: SemanticVersion {
-        SemanticVersion(string: currentVersionString) ?? SemanticVersion(string: "0.3.1")!
+        SemanticVersion(string: currentVersionString) ?? SemanticVersion(string: "0.3.2")!
     }
 
     var isSimulated: Bool { simulatedMode }

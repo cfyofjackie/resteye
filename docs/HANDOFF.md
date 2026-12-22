@@ -3,8 +3,8 @@
 ## 当前发布
 
 - [GitHub 仓库](https://github.com/cfyofjackie/resteye) 的默认分支是 `main`。日常更新从当前主线开任务分支。
-- [v0.3.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.1)（`af55b42`）：新增应用内一键「重启以更新」（`Restart to Update` + 刘海小动物探头报信 + 设置页更新提示）、多档位定时暂停原生子菜单（30 分钟 / 1 小时 / 直到手动恢复），以及「液态玻璃」模式下菜单栏与刘海全面统一为苹果原生 `NSMenu`；安装附件为通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.3.1-macOS.dmg`）和 ZIP（`RestEye-0.3.1-macOS.zip`）。
-- 历史版本：[v0.3.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.0)、[v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1)（`ad2c3a7`）、[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
+- [v0.3.2](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.2)：将设置页、刘海右键与菜单栏的「倒计时状态」与「暂停/恢复开关」彻底合二为一（零多余按钮，运行中点倒计时选暂停时长，暂停中点倒计时一键恢复），并修复原生状态栏菜单关闭时的点击竞态；安装附件为通用架构（Apple 芯片 + Intel）定制安装窗 DMG（`RestEye-0.3.2-macOS.dmg`）和 ZIP（`RestEye-0.3.2-macOS.zip`）。
+- 历史版本：[v0.3.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.1)（`af55b42`）、[v0.3.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.3.0)、[v0.2.1](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.1)（`ad2c3a7`）、[v0.2.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.2.0)（`854f738`）、[v0.1.0](https://github.com/cfyofjackie/resteye/releases/tag/v0.1.0)（`2aa46c5`）。
 - 官网暂缓上线。若下一轮接着做官网，从公开主线开单独的 `feat/website` 分支。
 
 ## Orca 新会话
@@ -22,10 +22,10 @@
 
 ## 最近交接
 
-### `fix/resume-paused-reminder`（倒计时与暂停/恢复开关合一 + 修复原生菜单关闭竞态）
+### `fix/resume-paused-reminder`（倒计时与暂停/恢复开关合一 + 修复原生菜单关闭竞态，已发布 `v0.3.2`）
 
-- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于 `main` `41ab4f4`，**已快进合并到本地 `main`，尚未推送远程**）。
-- **代码提交**：`3531b47`、`6f8c1e1`。
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于 `main` `41ab4f4`，**已快进合并到 `main`、已推送远程 `origin/main` 并发布 GitHub Release `v0.3.2`**）。
+- **代码提交**：`3531b47`、`6f8c1e1`、`0ee6731` 及 `v0.3.2` 版本提交。
 - **改动要点**：
   - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：去掉额外按钮，将设置页头部状态行升级为可点击状态胶囊——运行中点击弹出 30 分钟 / 1 小时 / 直到手动恢复菜单；暂停中悬停提示「点击继续提醒」，直接点击立即恢复。
   - [NotchExperiment.swift](../Sources/RestEye/NotchExperiment.swift)、[main.swift](../Sources/RestEye/main.swift)、[ReminderModel.swift](../Sources/RestEye/ReminderModel.swift)：刘海右键菜单、菜单栏原生液态玻璃菜单及纯黑白弹窗均改为方案一合一交互（运行中倒计时行本身带 `>` 原生子菜单可选暂停时长；暂停中同一位置变为可点击的 `▶️ 继续提醒 · 剩 MM:SS`，一点即恢复），同时延迟清理 `statusItem.menu` 避免 AppKit 关闭竞态。
