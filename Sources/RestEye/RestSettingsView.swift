@@ -236,6 +236,12 @@ struct RestSettingsView: View {
                 .frame(width: 52, height: 42)
             SettingsStatusHeader(model: model, isIsolatedTest: isIsolatedTest, isGlass: isGlass)
             Spacer(minLength: 8)
+            if model.paused {
+                SettingsActionButton("继续提醒", isGlass: isGlass) {
+                    model.resume()
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+            }
         }
     }
 

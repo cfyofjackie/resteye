@@ -306,6 +306,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
     private let popoverClicks = OutsideClickMonitors()
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
+    private var activeStatusMenu: NSMenu?
     private var modelObservers = Set<AnyCancellable>()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -652,6 +653,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
         menu.addItem(.separator())
         menu.addItem(makeStatusMenuActionItem(title: "退出休息一下", symbol: "power", action: #selector(quitFromStatusMenu)))
 
+        activeStatusMenu = menu
         statusItem.menu = menu
         button.performClick(nil)
     }
@@ -665,7 +667,16 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
 
     func menuDidClose(_ menu: NSMenu) {
-        statusItem.menu = nil
+        // Defer clearing statusItem.menu until after AppKit finishes dispatching the selected item's action.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.statusItem.menu === menu {
+                self.statusItem.menu = nil
+            }
+            if self.activeStatusMenu === menu {
+                self.activeStatusMenu = nil
+            }
+        }
         notchExperiment.quickMenuDidClose()
     }
 

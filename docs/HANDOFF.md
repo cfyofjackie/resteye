@@ -22,6 +22,18 @@
 
 ## 最近交接
 
+### `fix/resume-paused-reminder`（修复原生菜单关闭竞态 + 设置页新增「继续提醒」按钮）
+
+- **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于最新 `main` `c88096a`，本地已提交，尚未合并 `main` 与推送远程）。
+- **改动要点**：
+  - [main.swift](../Sources/RestEye/main.swift)：在 `AppDelegate` 中用 `activeStatusMenu` 保活原生状态栏菜单，并将 `menuDidClose` 中 `statusItem.menu = nil` 延迟到 `DispatchQueue.main.async` 清理，避免 AppKit 在派发菜单项 action 前同步清空菜单导致点击丢失。
+  - [RestSettingsView.swift](../Sources/RestEye/RestSettingsView.swift)：当处于暂停状态（`model.paused == true`）时，在设置页头部状态栏右侧显示「继续提醒」按钮（适配纯黑白与液态玻璃双主题），一键即可取消定时/手动暂停并恢复提醒。
+- **验证结果**：
+  - **编译与自动检查**：`swift build -c release` 零警告通过；`Tests/check-screen-availability.py` 与 `PauseAndUpdateChecks` 全部 `PASS`。
+  - **实际安装启动**：尚未构建本地测试包（按需打包或并入下一版本）。
+  - **用户体验验收**：待实机确认设置页「继续提醒」按钮交互，验收后合并回 `main`。
+- **下一步**：验收通过后合并到 `main`（可独立推送或随下一个小版本一起发布）。
+
 ### `cfyofjackie/feat/some-new-features`（多档位暂停原生子菜单 + 应用内 `Restart to Update` + 原生液态玻璃菜单，已发布 `v0.3.1`）
 
 - **工作区**：`/Users/jeffrey/orca/workspaces/rest-eye-public/feat-some-new-features`（基于 `main` `ec9f8af`，**已快进合并到 `main`、已推送远程 `origin/main` 并发布 GitHub Release `v0.3.1`**）。
