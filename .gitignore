@@ -7,3 +7,9 @@
 /video/
 /References/
 /Website/downloads/*.zip
+
+# Local planning, handoff & agent docs (keep docs/assets/ tracked for README)
+/AGENTS.md
+/docs/HANDOFF.md
+/docs/ROADMAP.md
+/docs/internal/
