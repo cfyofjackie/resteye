@@ -1,42 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Only the surface changes size. The hosting window and the content stay fixed.
-struct NotchSurface: Shape {
-    var topRadius: CGFloat
-    var bottomRadius: CGFloat
-    var floating = false
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { .init(topRadius, bottomRadius) }
-        set { topRadius = newValue.first; bottomRadius = newValue.second }
-    }
-    func path(in r: CGRect) -> Path {
-        if floating { return RoundedRectangle(cornerRadius: 18).path(in: r) }
-        let top = max(0, min(topRadius, r.width / 4, r.height / 3))
-        let bottom = max(0, min(bottomRadius, (r.width - 2 * top) / 2, r.height - top))
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.minX + top, y: r.minY + top), control: CGPoint(x: r.minX + top, y: r.minY))
-        p.addLine(to: CGPoint(x: r.minX + top, y: r.maxY - bottom))
-        p.addQuadCurve(to: CGPoint(x: r.minX + top + bottom, y: r.maxY), control: CGPoint(x: r.minX + top, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - top - bottom, y: r.maxY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - top, y: r.maxY - bottom), control: CGPoint(x: r.maxX - top, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.maxX - top, y: r.minY + top))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.maxX - top, y: r.minY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-struct NotchMetrics {
-    let width: CGFloat
-    let height: CGFloat
-    var closedWidth: CGFloat { width + 12 } // Room for the concave shoulders.
-    var openWidth: CGFloat { max(300, closedWidth + 48) }
-    var openHeight: CGFloat { height + 194 }
-    var canvasSize: CGSize { CGSize(width: openWidth + 24, height: openHeight + 20) }
-}
-
+// Surface geometry and close motion helpers live in NotchGeometry.swift.
 @MainActor final class NotchPlayback: ObservableObject {
     let motion = MascotMotion()
     @Published var expanded = false
@@ -310,8 +275,9 @@ struct NotchExperimentView: View {
     var dogInk: DogInk = .monochrome
 
     var body: some View {
-        let surface = NotchSurface(topRadius: playback.expanded ? 14 : 6,
-                                   bottomRadius: playback.expanded ? 22 : 12, floating: playback.menuBar)
+        let surface = NotchSurface(topRadius: playback.expanded ? NotchAnimationSpec.openTopRadius : NotchAnimationSpec.closedTopRadius,
+                                   bottomRadius: playback.expanded ? NotchAnimationSpec.openBottomRadius : NotchAnimationSpec.closedBottomRadius,
+                                   floating: playback.menuBar)
         VStack(spacing: 4) {
             if playback.updatePrompt, let updater = playback.updater {
                 NotchUpdatePromptView(
@@ -745,11 +711,11 @@ struct NotchExperimentView: View {
             }
             // Content fades while the same surface closes; no empty-frame pause.
             withAnimation(.easeOut(duration: 0.12)) { playback.contentVisible = false }
-            await Self.animateClosure(reduced: reduced) { playback.expanded = false }
+            await NotchAnimationSpec.animateClosure(reduced: reduced) { playback.expanded = false }
             guard !Task.isCancelled else { return }
             // The measured cutout is a rectangle, not the hardware's exact curved path.
             // Fade the final software edge away before removing the hosting window.
-            await Self.fadeOut(panel)
+            await NotchAnimationSpec.fadeOut(panel)
             if self?.panel === panel { self?.closePresentation() }
         }
     }
@@ -827,32 +793,6 @@ struct NotchExperimentView: View {
         precondition(presenter.panel == nil && presenter.task == nil && presenter.hoverTimer == nil)
     }
     #endif
-
-    private static func animateClosure(reduced: Bool, changes: @escaping () -> Void) async {
-        let duration = reduced ? 0.0 : 0.32
-        if #available(macOS 14, *) {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withAnimation(reduced ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: duration), completionCriteria: .removed, changes) {
-                    continuation.resume()
-                }
-            }
-        } else {
-            // macOS 13 has no animation completion callback. This non-spring curve
-            // has a bounded duration; wait for it plus a small scheduling margin.
-            withAnimation(reduced ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: duration), changes)
-            try? await Task.sleep(nanoseconds: UInt64((duration + 0.05) * 1_000_000_000))
-        }
-    }
-
-    private static func fadeOut(_ panel: NSPanel) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 0
-            } completionHandler: { continuation.resume() }
-        }
-    }
 }
 
 @MainActor final class OutsideClickMonitors {
