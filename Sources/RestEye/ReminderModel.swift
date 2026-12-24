@@ -74,9 +74,31 @@ enum PauseDuration: CaseIterable, Equatable {
             UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement")
         }
     }
+    @Published var restEnabled = UserDefaults.standard.object(forKey: "restEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(restEnabled, forKey: "restEnabled")
+            if restEnabled { restart() }
+        }
+    }
+    @Published var closedEyesEnabled = UserDefaults.standard.object(forKey: "closedEyesEnabled") as? Bool ?? false {
+        didSet {
+            UserDefaults.standard.set(closedEyesEnabled, forKey: "closedEyesEnabled")
+            if closedEyesEnabled { restartClosedEyes() }
+        }
+    }
+    @Published var closedEyesInterval: Int {
+        didSet { UserDefaults.standard.set(closedEyesInterval, forKey: "closedEyesInterval"); restartClosedEyes() }
+    }
+    @Published var closedEyesDuration: Int {
+        didSet { UserDefaults.standard.set(closedEyesDuration, forKey: "closedEyesDuration") }
+    }
+    @Published var closedEyesRemaining = 1800
+    private var closedEyesDeadline: CountdownDeadline
+    var onClosedEyesDue: (() -> Void)?
     @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
     }
+    var hasEnabledScheduledReminder: Bool { restEnabled || closedEyesEnabled || blinkEnabled }
     @Published var blinkInterval: Int {
         didSet { UserDefaults.standard.set(blinkInterval, forKey: "blinkInterval"); restartBlink() }
     }
@@ -115,11 +137,19 @@ enum PauseDuration: CaseIterable, Equatable {
         restDuration = [20, 30, 60].contains(savedDuration) ? savedDuration : 20
         let savedLongBreak = UserDefaults.standard.integer(forKey: "longBreakMinutes")
         longBreakMinutes = [3, 5, 10].contains(savedLongBreak) ? savedLongBreak : 5
+        let savedClosedEyesInterval = UserDefaults.standard.integer(forKey: "closedEyesInterval")
+        let validClosedIntervals = Array(stride(from: 15, through: 60, by: 5))
+        let initialClosedInterval = validClosedIntervals.contains(savedClosedEyesInterval) ? savedClosedEyesInterval : 30
+        closedEyesInterval = initialClosedInterval
+        let savedClosedEyesDuration = UserDefaults.standard.integer(forKey: "closedEyesDuration")
+        closedEyesDuration = [10, 20, 30].contains(savedClosedEyesDuration) ? savedClosedEyesDuration : 10
         let savedBlink = UserDefaults.standard.integer(forKey: "blinkInterval")
         blinkInterval = [3, 5, 10].contains(savedBlink) ? savedBlink : 5
         animationStyle = min(2, max(0, UserDefaults.standard.integer(forKey: "animationStyle")))
         deadline = CountdownDeadline(seconds: Double(initialInterval * 60))
         remaining = initialInterval * 60
+        closedEyesDeadline = CountdownDeadline(seconds: Double(initialClosedInterval * 60))
+        closedEyesRemaining = initialClosedInterval * 60
         restartBlink()
         if !showMenuBarIcon {
             placement = .notch
@@ -149,7 +179,7 @@ enum PauseDuration: CaseIterable, Equatable {
         case .resumed:
             // This is a new work period, not time owed from before the break.
             // Keep the independent manual pause flag untouched.
-            restart(); restartBlink()
+            restart(); restartClosedEyes(); restartBlink()
         case .unchanged: break
         }
     }
@@ -161,6 +191,7 @@ enum PauseDuration: CaseIterable, Equatable {
         guard !screenPolicy.unavailable else { return }
         refreshFullscreen()
         guard !fullscreenPolicy.suppressesAutomaticReminders else { return }
+        guard hasEnabledScheduledReminder else { return }
         if paused {
             if let pauseDeadline {
                 let left = max(0, Int(ceil(pauseDeadline.secondsLeft(now: now))))
@@ -174,12 +205,29 @@ enum PauseDuration: CaseIterable, Equatable {
                 return
             }
         }
-        remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
-        if remaining == 0 {
-            restart(at: now)
-            restartBlink(at: now)
-            onDue?()
-            return // A look-away reminder takes priority over a simultaneous blink reminder.
+        if restEnabled {
+            remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
+            if remaining == 0 {
+                restart(at: now)
+                if closedEyesEnabled && closedEyesRemaining < 60 {
+                    resetClosedEyesCountdown(seconds: 60, at: now)
+                }
+                restartBlink(at: now)
+                onDue?()
+                return // A look-away reminder takes priority over simultaneous reminders.
+            }
+        }
+        if closedEyesEnabled {
+            closedEyesRemaining = max(0, Int(ceil(closedEyesDeadline.secondsLeft(now: now))))
+            if closedEyesRemaining == 0 {
+                restartClosedEyes(at: now)
+                if restEnabled && remaining < 60 {
+                    resetRestCountdown(seconds: 60, at: now)
+                }
+                restartBlink(at: now)
+                onClosedEyesDue?()
+                return
+            }
         }
         guard blinkEnabled else { return }
         blinkRemaining = blinkClock.remaining(at: now)
@@ -213,10 +261,11 @@ enum PauseDuration: CaseIterable, Equatable {
     private func applyFullscreenTransition(wasSuppressed: Bool) {
         let suppressed = fullscreenPolicy.suppressesAutomaticReminders
         guard wasSuppressed != suppressed else { return }
-        restart(); restartBlink()
+        restart(); restartClosedEyes(); restartBlink()
         if suppressed { onFullscreenSuppression?() }
     }
     var statusText: String {
+        if !hasEnabledScheduledReminder { return "定时提醒已全部关闭" }
         if paused {
             if let pauseRemaining {
                 return "已暂停 · \(Self.formatCountdown(pauseRemaining)) 后恢复"
@@ -225,7 +274,14 @@ enum PauseDuration: CaseIterable, Equatable {
         }
         if screenPolicy.unavailable { return "屏幕休息期间已暂停提醒" }
         if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
-        return "下次提醒还有 \(countdown)"
+        var upcoming: [(String, Int)] = []
+        if restEnabled { upcoming.append(("看远处", remaining)) }
+        if closedEyesEnabled { upcoming.append(("闭眼", closedEyesRemaining)) }
+        if blinkEnabled { upcoming.append(("眨眼", blinkRemaining)) }
+        if let next = upcoming.min(by: { $0.1 < $1.1 }) {
+            return "下次\(next.0)还有 \(Self.formatCountdown(next.1))"
+        }
+        return "定时提醒已全部关闭"
     }
     var resumeActionTitle: String {
         if let pauseRemaining {
@@ -238,6 +294,16 @@ enum PauseDuration: CaseIterable, Equatable {
     private func restartBlink(at now: Date?) {
         blinkRemaining = blinkInterval * 60
         blinkClock.postpone(seconds: blinkRemaining, at: now)
+    }
+    func restartClosedEyes() { restartClosedEyes(at: nil) }
+
+    private func restartClosedEyes(at now: Date?) {
+        resetClosedEyesCountdown(seconds: closedEyesInterval * 60, at: now)
+    }
+
+    private func resetClosedEyesCountdown(seconds: Int, at now: Date? = nil) {
+        closedEyesRemaining = seconds
+        closedEyesDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
     }
     func restart() { restart(at: nil) }
 
@@ -254,7 +320,8 @@ enum PauseDuration: CaseIterable, Equatable {
         pauseRemaining = nil
         pauseDeadline = nil
         restartBlink()
-        resetRestCountdown(seconds: 5 * 60)
+        if restEnabled { resetRestCountdown(seconds: 5 * 60) }
+        if closedEyesEnabled { resetClosedEyesCountdown(seconds: 5 * 60) }
     }
     func pause(for duration: PauseDuration, at now: Date? = nil) {
         paused = true
@@ -272,6 +339,7 @@ enum PauseDuration: CaseIterable, Equatable {
         pauseRemaining = nil
         pauseDeadline = nil
         resetRestCountdown(seconds: remaining, at: now)
+        resetClosedEyesCountdown(seconds: closedEyesRemaining, at: now)
         blinkClock.postpone(seconds: blinkRemaining, at: now)
     }
     func togglePause() {

@@ -63,7 +63,6 @@ struct RestSettingsView: View {
     @ObservedObject var themeStore: SettingsUIThemeStore
     @ObservedObject var updater: AppUpdater
     var previewLongBreak: () -> Void
-    var previewBlink: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: SettingsTab = .reminders
@@ -116,6 +115,27 @@ struct RestSettingsView: View {
             WheelOption(value: 20, buttonTitle: "20 sec", displayValue: "20", unit: "sec", isMajor: true),
             WheelOption(value: 30, buttonTitle: "30 sec", displayValue: "30", unit: "sec", isMajor: false),
             WheelOption(value: 60, buttonTitle: "1 min", displayValue: "1", unit: "min", isMajor: true)
+        ]
+    }
+
+    private var closedEyesIntervalOptions: [WheelOption<Int>] {
+        let majorStops: Set<Int> = [15, 30, 45, 60]
+        return stride(from: 15, through: 60, by: 5).map { minutes in
+            WheelOption(
+                value: minutes,
+                buttonTitle: "\(minutes) min",
+                displayValue: "\(minutes)",
+                unit: "min",
+                isMajor: majorStops.contains(minutes)
+            )
+        }
+    }
+
+    private var closedEyesDurationOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 10, buttonTitle: "10 sec", displayValue: "10", unit: "sec", isMajor: true),
+            WheelOption(value: 20, buttonTitle: "20 sec", displayValue: "20", unit: "sec", isMajor: false),
+            WheelOption(value: 30, buttonTitle: "30 sec", displayValue: "30", unit: "sec", isMajor: true)
         ]
     }
 
@@ -189,7 +209,7 @@ struct RestSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    if isWheel && selectedTab == .reminders {
+                    if selectedTab == .reminders {
                         Text("点击右侧胶囊弹出竖向磁吸滚轮，支持上下滑动")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -388,12 +408,12 @@ struct RestSettingsView: View {
 
     @ViewBuilder
     private var remindersSections: some View {
-        SettingsCardSection("定时休息", isGlass: isGlass) {
-            SettingsRow("提醒间隔") {
+        CollapsibleReminderCard("看远处", isOn: $model.restEnabled, subtitle: "独立计时，抬眼看看窗外或远处。", isGlass: isGlass) {
+            SettingsRow("间隔") {
                 UnifiedOptionPicker(
                     options: intervalOptions,
                     selection: $model.interval,
-                    interactionStyle: themeStore.pickerStyle,
+                    interactionStyle: .rulerWheel,
                     isGlass: isGlass,
                     wheelWidth: 112
                 )
@@ -401,71 +421,51 @@ struct RestSettingsView: View {
 
             SettingsCardDivider(isGlass: isGlass)
 
-            SettingsRow("定时休息方式", subtitle: restActivityDescription) {
-                UnifiedOptionPicker(
-                    options: restActivityOptions,
-                    selection: $model.restActivity,
-                    interactionStyle: themeStore.pickerStyle,
-                    isGlass: isGlass,
-                    wheelWidth: 116
-                )
-            }
-
-            SettingsCardDivider(isGlass: isGlass)
-
-            SettingsRow("望远休息时长", subtitle: "开始后移开鼠标也会继续计时，修改从下一次休息生效。", dimmed: awayDurationDisabled) {
+            SettingsRow("持续时长", subtitle: "开始后移开鼠标也会继续计时，修改从下一次生效。") {
                 UnifiedOptionPicker(
                     options: restDurationOptions,
                     selection: $model.restDuration,
-                    interactionStyle: themeStore.pickerStyle,
+                    interactionStyle: .rulerWheel,
                     isGlass: isGlass,
                     wheelWidth: 112
                 )
-                .disabled(awayDurationDisabled)
             }
         }
 
-        SettingsCardSection("记得眨眨眼", isGlass: isGlass) {
-            SettingsRow("定时提醒眨眼", subtitle: "轻提示会自行收起，不检测眨眼。") {
-                HStack(spacing: 10) {
-                    SettingsActionButton("预览", isGlass: isGlass, action: previewBlink)
-                    SettingsToggle(isOn: $model.blinkEnabled, isGlass: isGlass)
-                }
+        CollapsibleReminderCard("闭眼小憩", isOn: $model.closedEyesEnabled, subtitle: "独立计时，轻轻闭眼放松一下。", isGlass: isGlass) {
+            SettingsRow("间隔") {
+                UnifiedOptionPicker(
+                    options: closedEyesIntervalOptions,
+                    selection: $model.closedEyesInterval,
+                    interactionStyle: .rulerWheel,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
             }
 
             SettingsCardDivider(isGlass: isGlass)
 
-            SettingsRow("眨眼提醒间隔", dimmed: !model.blinkEnabled) {
+            SettingsRow("持续时长") {
+                UnifiedOptionPicker(
+                    options: closedEyesDurationOptions,
+                    selection: $model.closedEyesDuration,
+                    interactionStyle: .rulerWheel,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
+            }
+        }
+
+        CollapsibleReminderCard("眨眼提醒", isOn: $model.blinkEnabled, subtitle: "轻提示自动收起。", isGlass: isGlass) {
+            SettingsRow("间隔") {
                 UnifiedOptionPicker(
                     options: blinkIntervalOptions,
                     selection: $model.blinkInterval,
-                    interactionStyle: themeStore.pickerStyle,
-                    isGlass: isGlass,
-                    wheelWidth: 112
-                )
-                .disabled(!model.blinkEnabled)
-            }
-        }
-
-        SettingsCardSection("离屏长休息", isGlass: isGlass) {
-            SettingsRow("离屏时长", subtitle: "主动开启，离开屏幕走动一下；不定时提醒，熄屏、锁屏或睡眠会自动取消。") {
-                UnifiedOptionPicker(
-                    options: longBreakOptions,
-                    selection: $model.longBreakMinutes,
-                    interactionStyle: themeStore.pickerStyle,
+                    interactionStyle: .rulerWheel,
                     isGlass: isGlass,
                     wheelWidth: 112
                 )
             }
-
-            SettingsCardDivider(isGlass: isGlass)
-
-            HStack {
-                Spacer()
-                SettingsActionButton("开始离屏休息", isGlass: isGlass, action: previewLongBreak)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
         }
     }
 
@@ -511,26 +511,23 @@ struct RestSettingsView: View {
 
     @ViewBuilder
     private var displaySections: some View {
-        SettingsCardSection("展示方式", isGlass: isGlass) {
+        SettingsCardSection("显示与行为", isGlass: isGlass) {
             SettingsRow(
                 "在菜单栏显示图标",
                 subtitle: model.showMenuBarIcon
                     ? "点击菜单栏图标可查看倒计时、暂停或打开设置。"
-                    : "已隐藏菜单栏图标。右键刘海可暂停提醒、打开设置或退出，也可再次打开应用唤出设置。"
+                    : "已隐藏菜单栏图标，可右键刘海操作或再次打开应用唤出设置。"
             ) {
                 SettingsToggle(isOn: $model.showMenuBarIcon, isGlass: isGlass)
             }
+        }
 
-            SettingsCardDivider(isGlass: isGlass)
-
+        SettingsCardSection("提醒位置", isGlass: isGlass) {
             SettingsRow(
-                "提醒位置",
-                subtitle: !model.showMenuBarIcon
-                    ? "关闭菜单栏图标后，仅支持在刘海展开提醒。"
-                    : (model.placement == .notch
-                        ? "\(model.mascot.title)和提醒在刘海展开。"
-                        : "\(model.mascot.title)和提醒在菜单栏图标下方展开，不占用刘海。"),
-                dimmed: !model.showMenuBarIcon
+                "展开位置",
+                subtitle: model.placement == .notch
+                    ? "\(model.mascot.title)和提醒在刘海展开。"
+                    : "\(model.mascot.title)和提醒在菜单栏图标下方展开。"
             ) {
                 SettingsSegmentControl(
                     options: [
@@ -542,15 +539,12 @@ struct RestSettingsView: View {
                 )
                 .disabled(!model.showMenuBarIcon)
             }
+        }
 
-            SettingsCardDivider(isGlass: isGlass)
-
+        SettingsCardSection("悬停与快捷操作", isGlass: isGlass) {
             SettingsRow(
-                model.placement == .notch ? "鼠标移到刘海时展开" : "鼠标移到菜单栏\(model.mascot.title)时展开",
-                subtitle: isIsolatedTest
-                    ? "测试版关闭自动悬停，可点击菜单栏手动体验。"
-                    : (!model.showMenuBarIcon ? "隐藏菜单栏图标时需保持悬停展开，方便右键刘海操作。" : nil),
-                dimmed: isIsolatedTest || !model.showMenuBarIcon
+                "鼠标移入展开",
+                subtitle: isIsolatedTest ? "测试版关闭自动悬停。" : "悬停刘海或菜单栏小家伙时展开面板。"
             ) {
                 SettingsToggle(isOn: $model.hoverEnabled, isGlass: isGlass)
                     .disabled(isIsolatedTest || !model.showMenuBarIcon)
@@ -558,21 +552,18 @@ struct RestSettingsView: View {
 
             SettingsCardDivider(isGlass: isGlass)
 
-            SettingsRow(
-                "刘海展开时显示休息快捷按钮",
-                dimmed: model.placement != .notch
-            ) {
+            SettingsRow("刘海展开时显示快捷按钮", subtitle: "默认关闭，保持悬停界面极简。") {
                 SettingsToggle(isOn: $model.showNotchShortcuts, isGlass: isGlass)
                     .disabled(model.placement != .notch)
             }
+        }
 
-            SettingsCardDivider(isGlass: isGlass)
-
-            SettingsRow("菜单栏\(model.mascot.title)动作", dimmed: !model.showMenuBarIcon) {
+        SettingsCardSection("菜单栏动作", isGlass: isGlass) {
+            SettingsRow("菜单栏\(model.mascot.title)动作", subtitle: "图标的待机小动作。") {
                 UnifiedOptionPicker(
                     options: animationStyleOptions,
                     selection: $model.animationStyle,
-                    interactionStyle: themeStore.pickerStyle,
+                    interactionStyle: .rulerWheel,
                     isGlass: isGlass,
                     wheelWidth: 112
                 )
@@ -583,9 +574,7 @@ struct RestSettingsView: View {
         SettingsCardSection("全屏使用", isGlass: isGlass) {
             SettingsRow(
                 "全屏时也提醒",
-                subtitle: model.showMenuBarIcon
-                    ? "默认开启，适合全屏工作。临时看视频时可在菜单栏或右键刘海选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
-                    : "默认开启，适合全屏工作。临时看视频时可右键刘海选择「本次全屏暂停提醒」，退出全屏后自动恢复。"
+                subtitle: "看视频时可在菜单里临时暂停本次全屏。"
             ) {
                 SettingsToggle(isOn: $model.fullScreenRemindersEnabled, isGlass: isGlass)
             }
@@ -607,21 +596,11 @@ struct RestSettingsView: View {
             }
         }
 
-        SettingsCardSection("界面偏好", isGlass: isGlass) {
-            SettingsRow("界面风格") {
+        SettingsCardSection("界面风格", isGlass: isGlass) {
+            SettingsRow("主题外观") {
                 SettingsSegmentControl(
                     options: SettingsSurfaceTheme.allCases.map { ($0, $0.title) },
                     selection: $themeStore.theme,
-                    isGlass: isGlass
-                )
-            }
-
-            SettingsCardDivider(isGlass: isGlass)
-
-            SettingsRow("选择交互") {
-                SettingsSegmentControl(
-                    options: PickerInteractionStyle.allCases.map { ($0, $0.title) },
-                    selection: $themeStore.pickerStyle,
                     isGlass: isGlass
                 )
             }
@@ -1232,18 +1211,21 @@ private struct SettingsStatusHeader: View {
     @State private var anchorView: NSView?
 
     private var canTogglePause: Bool {
-        !isIsolatedTest && !model.screenPolicy.unavailable && !model.fullscreenPolicy.suppressesAutomaticReminders
+        !isIsolatedTest
+            && model.hasEnabledScheduledReminder
+            && !model.screenPolicy.unavailable
+            && !model.fullscreenPolicy.suppressesAutomaticReminders
     }
 
     private var statusLine: String {
         if isIsolatedTest { return "角色测试版 · 不自动提醒" }
-        if model.paused && hovering { return "点击继续提醒" }
+        if canTogglePause && model.paused && hovering { return "点击继续提醒" }
         if Bundle.main.bundleIdentifier == "local.rest-eye.beta" { return "测试版 · \(model.statusText)" }
         return model.statusText
     }
 
     private var statusDotColor: Color {
-        if isIsolatedTest { return .secondary }
+        if isIsolatedTest || !model.hasEnabledScheduledReminder { return .secondary }
         if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
             return .orange
         }
@@ -1326,6 +1308,94 @@ private struct SettingsStatusHeader: View {
             menu.addItem(item)
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+    }
+}
+
+private struct CollapsibleReminderCard<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let title: String
+    let subtitle: String?
+    @Binding var isOn: Bool
+    let isGlass: Bool
+    let content: () -> Content
+
+    init(
+        _ title: String,
+        isOn: Binding<Bool>,
+        subtitle: String? = nil,
+        isGlass: Bool,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self._isOn = isOn
+        self.subtitle = subtitle
+        self.isGlass = isGlass
+        self.content = content
+    }
+
+    private var animatedToggle: Binding<Bool> {
+        Binding(
+            get: { isOn },
+            set: { newValue in
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                    isOn = newValue
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(isOn ? .primary : .secondary)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                SettingsToggle(isOn: animatedToggle, isGlass: isGlass)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            if isOn {
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsCardDivider(isGlass: isGlass)
+                    content()
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(cardBorderColor, lineWidth: 0.75)
+        )
+    }
+
+    @ViewBuilder
+    private var cardBackground: some View {
+        if isGlass {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.54))
+        } else {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colorScheme == .dark ? Color(white: 0.12) : Color.white)
+        }
+    }
+
+    private var cardBorderColor: Color {
+        if isGlass {
+            return colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.09)
     }
 }
 

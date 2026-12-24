@@ -115,7 +115,10 @@ struct MenuView: View {
 
     private var isGlass: Bool { themeStore.theme == .liquidGlass }
 
+    private var canPauseReminders: Bool { model.hasEnabledScheduledReminder }
+
     private var statusDotColor: Color {
+        if !canPauseReminders { return .secondary }
         if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
             return .orange
         }
@@ -128,7 +131,7 @@ struct MenuView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if popoverState.showingPauseOptions && !model.paused {
+            if popoverState.showingPauseOptions && !model.paused && canPauseReminders {
                 ForEach(PauseDuration.allCases, id: \.self) { duration in
                     MenuRowButton(
                         title: duration.title,
@@ -147,6 +150,7 @@ struct MenuView: View {
                         Text("休息一下")
                             .font(.system(size: 13.5, weight: .semibold))
                         Button {
+                            guard canPauseReminders else { return }
                             if model.paused {
                                 model.resume()
                             } else {
@@ -154,7 +158,7 @@ struct MenuView: View {
                             }
                         } label: {
                             HStack(spacing: 5) {
-                                if model.paused && hoveringStatus {
+                                if canPauseReminders && model.paused && hoveringStatus {
                                     Image(systemName: "play.fill")
                                         .font(.system(size: 8.5, weight: .bold))
                                         .foregroundStyle(.orange)
@@ -163,29 +167,32 @@ struct MenuView: View {
                                         .fill(statusDotColor)
                                         .frame(width: 6.5, height: 6.5)
                                 }
-                                Text(model.paused && hoveringStatus ? "点击继续提醒" : model.statusText)
+                                Text(canPauseReminders && model.paused && hoveringStatus ? "点击继续提醒" : model.statusText)
                                     .font(.system(size: 11.5))
-                                    .foregroundStyle(model.paused ? .primary : .secondary)
+                                    .foregroundStyle(canPauseReminders && model.paused ? .primary : .secondary)
                                     .monospacedDigit()
                                     .lineLimit(1)
-                                if !model.paused {
+                                if canPauseReminders && !model.paused {
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 8.5, weight: .semibold))
                                         .foregroundStyle(.tertiary)
                                 }
                             }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, canPauseReminders ? 6 : 0)
+                            .padding(.vertical, canPauseReminders ? 3 : 0)
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(hoveringStatus
-                                        ? (colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.075))
-                                        : (model.paused
-                                            ? Color.orange.opacity(colorScheme == .dark ? 0.14 : 0.10)
-                                            : Color.primary.opacity(0.04)))
+                                    .fill(canPauseReminders
+                                        ? (hoveringStatus
+                                            ? (colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.075))
+                                            : (model.paused
+                                                ? Color.orange.opacity(colorScheme == .dark ? 0.14 : 0.10)
+                                                : Color.primary.opacity(0.04)))
+                                        : .clear)
                             )
                         }
                         .buttonStyle(.plain)
+                        .disabled(!canPauseReminders)
                         .onHover { hoveringStatus = $0 }
                     }
                 }
@@ -342,7 +349,12 @@ private struct MenuRowButtonStyle: ButtonStyle {
         model.onDue = { [weak self] in
             guard !CommandLine.arguments.contains("--isolated-test") else { return }
             guard let self, !self.notchExperiment.isRestRunning else { return }
-            self.showReminder()
+            self.showRestActivity(.lookingAway)
+        }
+        model.onClosedEyesDue = { [weak self] in
+            guard !CommandLine.arguments.contains("--isolated-test") else { return }
+            guard let self, !self.notchExperiment.isRestRunning else { return }
+            self.showRestActivity(.closedEyes)
         }
         model.onFullscreenSuppression = { [weak self] in self?.notchExperiment.suspendAutomaticPresentation() }
         model.onScreenUnavailable = { [weak self] in
@@ -376,7 +388,8 @@ private struct MenuRowButtonStyle: ButtonStyle {
                 isPaused: self.model.paused,
                 isStatusWarning: warning,
                 showsFullscreenPause: self.model.fullscreenPolicy.isFullscreen && self.model.fullScreenRemindersEnabled,
-                isFullscreenTemporarilyPaused: self.model.fullscreenPolicy.temporarilyPaused
+                isFullscreenTemporarilyPaused: self.model.fullscreenPolicy.temporarilyPaused,
+                canPause: self.model.hasEnabledScheduledReminder
             )
         }
         notchExperiment.onPause = { [weak self] duration in self?.model.pause(for: duration) }
@@ -401,6 +414,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
             updater.startAutomaticChecks()
         }
         notchExperiment.restDuration = { [weak self] in self?.model.restDuration ?? 20 }
+        notchExperiment.closedEyesDuration = { [weak self] in self?.model.closedEyesDuration ?? 10 }
         notchExperiment.restActivity = { [weak self] in self?.model.restActivity.resolve() ?? .lookingAway }
         notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
         notchExperiment.mascotProvider = { [weak self] in (self?.model.mascot ?? .cat, self?.model.dogInk ?? .monochrome) }
@@ -630,7 +644,15 @@ private struct MenuRowButtonStyle: ButtonStyle {
         menu.addItem(headerItem)
         menu.addItem(.separator())
 
-        if model.paused {
+        if !model.hasEnabledScheduledReminder {
+            let disabledItem = NSMenuItem(title: model.statusText, action: nil, keyEquivalent: "")
+            disabledItem.isEnabled = false
+            let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+                .applying(.init(paletteColors: [.secondaryLabelColor]))
+            disabledItem.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(dotConfig)
+            menu.addItem(disabledItem)
+        } else if model.paused {
             let resumeItem = makeStatusMenuActionItem(title: model.resumeActionTitle, symbol: "play.circle.fill", action: #selector(resumeFromStatusMenu))
             let orangeConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
                 .applying(.init(paletteColors: [.systemOrange]))
@@ -752,7 +774,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
             window.backgroundColor = .clear
             window.hasShadow = true
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, updater: updater, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }, previewBlink: { [weak self] in self?.previewBlinkReminder() }))
+            window.contentView = NSHostingView(rootView: RestSettingsView(model: model, themeStore: themeStore, updater: updater, previewLongBreak: { [weak self] in self?.showRestActivity(.longBreak) }))
             window.center()
             settingsWindow = window
         }

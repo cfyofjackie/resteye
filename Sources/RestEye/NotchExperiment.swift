@@ -31,6 +31,7 @@ import SwiftUI
     weak var gazeWindow: NSWindow?
     var pointerSample: ((CGFloat) -> NotchGazeMotion.PointerSample?)?
     var durationProvider: () -> Int = { 20 }
+    var closedEyesDurationProvider: () -> Int = { 10 }
     var longBreakDurationProvider: () -> Int = { 300 }
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
     var onStart: (() -> Void)?
@@ -51,7 +52,13 @@ import SwiftUI
     func prepare(activity: EyeRestActivity? = nil) {
         guard session.phase == .invitation else { return }
         let selected = activity ?? activityProvider()
-        session.prepare(activity: selected, duration: selected == .longBreak ? longBreakDurationProvider() : durationProvider())
+        let duration: Int
+        switch selected {
+        case .longBreak: duration = longBreakDurationProvider()
+        case .closedEyes: duration = closedEyesDurationProvider()
+        default: duration = durationProvider()
+        }
+        session.prepare(activity: selected, duration: duration)
     }
     func startActivity(_ activity: EyeRestActivity) {
         beginActivity(activity, manual: true)
@@ -356,6 +363,7 @@ struct NotchExperimentView: View {
         didSet { playback?.showNotchShortcuts = showNotchShortcuts }
     }
     var restDuration: () -> Int = { 20 }
+    var closedEyesDuration: () -> Int = { 10 }
     var restActivity: () -> EyeRestActivity = { .lookingAway }
     var longBreakDuration: () -> Int = { 300 }
     var canPresent: () -> Bool = { true }
@@ -662,6 +670,7 @@ struct NotchExperimentView: View {
         playback.gazeWindow = panel
         playback.pointerSample = { [weak self] eyeCenterY in self?.pointerSample(eyeCenterY: eyeCenterY) }
         playback.durationProvider = restDuration
+        playback.closedEyesDurationProvider = closedEyesDuration
         playback.longBreakDurationProvider = longBreakDuration
         playback.activityProvider = restActivity
         playback.configuredDuration = restDuration()
@@ -834,6 +843,7 @@ struct NotchContextMenuState {
     let isStatusWarning: Bool
     let showsFullscreenPause: Bool
     let isFullscreenTemporarilyPaused: Bool
+    var canPause: Bool = true
 }
 
 private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMenuDelegate {
@@ -852,7 +862,15 @@ private final class RestHostingView<Content: View>: NSHostingView<Content>, NSMe
         let state = contextMenuStateProvider?()
 
         if let state {
-            if state.isPaused {
+            if !state.canPause {
+                let disabledItem = NSMenuItem(title: state.statusText, action: nil, keyEquivalent: "")
+                disabledItem.isEnabled = false
+                let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
+                    .applying(.init(paletteColors: [.secondaryLabelColor]))
+                disabledItem.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(dotConfig)
+                menu.addItem(disabledItem)
+            } else if state.isPaused {
                 let resumeItem = makeActionItem(title: state.resumeTitle, symbol: "play.circle.fill", action: #selector(resumeFromMenu))
                 let orangeConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
                     .applying(.init(paletteColors: [.systemOrange]))
