@@ -33,6 +33,7 @@ import SwiftUI
     var durationProvider: () -> Int = { 20 }
     var closedEyesDurationProvider: () -> Int = { 10 }
     var longBreakDurationProvider: () -> Int = { 300 }
+    var hapticEnabledProvider: () -> Bool = { true }
     var activityProvider: () -> EyeRestActivity = { .lookingAway }
     var onStart: (() -> Void)?
     var onLater: (() -> Void)?
@@ -226,12 +227,16 @@ struct EyeRestContent: View {
                 Text(playback.session.activity == .combined ? "1/2 · 先看看真实的远处" : "看看真实的远处").font(.system(size: 14, weight: .medium))
                 Text(playback.session.activity == .combined
                      ? "\(playback.session.remaining) 秒 · 接着闭眼 10 秒"
-                     : "\(playback.session.remaining) 秒 · 不用盯着这里")
+                     : (playback.hapticEnabledProvider()
+                        ? "\(playback.session.remaining) 秒 · 手放触控板，结束后轻震"
+                        : "\(playback.session.remaining) 秒 · 不用盯着这里"))
                     .font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.white.opacity(0.62))
                 Button("结束计时") { playback.onFinishEarly?() }
             case .closedEyes:
                 Text(playback.session.activity == .combined ? "2/2 · 现在轻轻闭眼" : "轻轻闭眼，小憩一会儿").font(.system(size: 14, weight: .medium))
-                Text("\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
+                Text(playback.hapticEnabledProvider()
+                     ? "\(playback.session.remaining) 秒 · 手放触控板，结束后轻震"
+                     : "\(playback.session.remaining) 秒 · 不用用力，也不用看这里")
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.65))
                 Button("结束这次计时") { playback.onFinishEarly?() }
             case .awayFromScreen:
@@ -364,6 +369,7 @@ struct NotchExperimentView: View {
     }
     var restDuration: () -> Int = { 20 }
     var closedEyesDuration: () -> Int = { 10 }
+    var hapticEnabled: () -> Bool = { true }
     var restActivity: () -> EyeRestActivity = { .lookingAway }
     var longBreakDuration: () -> Int = { 300 }
     var canPresent: () -> Bool = { true }
@@ -672,6 +678,7 @@ struct NotchExperimentView: View {
         playback.durationProvider = restDuration
         playback.closedEyesDurationProvider = closedEyesDuration
         playback.longBreakDurationProvider = longBreakDuration
+        playback.hapticEnabledProvider = hapticEnabled
         playback.activityProvider = restActivity
         playback.configuredDuration = restDuration()
         playback.blinkPrompt = blinkReminder
@@ -755,7 +762,13 @@ struct NotchExperimentView: View {
         if session.phase != playback.session.phase || session.remaining != playback.session.remaining {
             playback.session = session
         }
-        if completedRest { onRestComplete?() }
+        if completedRest {
+            if hapticEnabled(),
+               session.activity == .lookingAway || session.activity == .closedEyes || session.activity == .combined {
+                HapticFeedback.playRestCompletePulse()
+            }
+            onRestComplete?()
+        }
         return true
     }
 

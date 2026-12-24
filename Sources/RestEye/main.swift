@@ -415,6 +415,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
         }
         notchExperiment.restDuration = { [weak self] in self?.model.restDuration ?? 20 }
         notchExperiment.closedEyesDuration = { [weak self] in self?.model.closedEyesDuration ?? 10 }
+        notchExperiment.hapticEnabled = { [weak self] in self?.model.hapticOnRestComplete ?? true }
         notchExperiment.restActivity = { [weak self] in self?.model.restActivity.resolve() ?? .lookingAway }
         notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
         notchExperiment.mascotProvider = { [weak self] in (self?.model.mascot ?? .cat, self?.model.dogInk ?? .monochrome) }

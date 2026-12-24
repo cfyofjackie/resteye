@@ -120,6 +120,9 @@ enum PauseDuration: CaseIterable, Equatable {
     @Published var showNotchShortcuts = UserDefaults.standard.bool(forKey: "showNotchShortcuts") {
         didSet { UserDefaults.standard.set(showNotchShortcuts, forKey: "showNotchShortcuts") }
     }
+    @Published var hapticOnRestComplete = UserDefaults.standard.object(forKey: "hapticOnRestComplete") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hapticOnRestComplete, forKey: "hapticOnRestComplete") }
+    }
     @Published var animationStyle = 0 {
         didSet { UserDefaults.standard.set(animationStyle, forKey: "animationStyle") }
     }

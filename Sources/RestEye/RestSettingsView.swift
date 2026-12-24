@@ -596,6 +596,20 @@ struct RestSettingsView: View {
             }
         }
 
+        SettingsCardSection("震动提醒", isGlass: isGlass) {
+            SettingsRow(
+                "结束时震动提醒",
+                subtitle: "看远处或闭眼小憩结束时轻震 3 下，手放触控板上可感知。"
+            ) {
+                HStack(spacing: 10) {
+                    SettingsActionButton("试震", isGlass: isGlass) {
+                        HapticFeedback.playRestCompletePulse()
+                    }
+                    SettingsToggle(isOn: $model.hapticOnRestComplete, isGlass: isGlass)
+                }
+            }
+        }
+
         SettingsCardSection("界面风格", isGlass: isGlass) {
             SettingsRow("主题外观") {
                 SettingsSegmentControl(
