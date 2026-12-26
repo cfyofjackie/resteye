@@ -47,6 +47,23 @@ enum PauseDuration: CaseIterable, Equatable {
     private var screenMonitor: ScreenAvailabilityMonitor?
     var onScreenUnavailable: (() -> Void)?
     @Published private(set) var fullscreenPolicy = FullscreenReminderPolicy()
+    @Published private(set) var idlePolicy = IdleActivityPolicy(
+        isEnabled: UserDefaults.standard.object(forKey: "idleDetectionEnabled") as? Bool ?? true
+    )
+    var idleSecondsProvider: () -> TimeInterval = { SystemIdleTime.secondsSinceLastInput() }
+    var onIdleTransition: ((IdleTransition) -> Void)?
+    @Published var idleDetectionEnabled = UserDefaults.standard.object(forKey: "idleDetectionEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(idleDetectionEnabled, forKey: "idleDetectionEnabled")
+            let transition = idlePolicy.setEnabled(idleDetectionEnabled)
+            if transition == .returnedActive {
+                restartAllReminders()
+            }
+            if transition != .unchanged {
+                onIdleTransition?(transition)
+            }
+        }
+    }
     @Published var fullScreenRemindersEnabled = UserDefaults.standard.object(forKey: "fullScreenRemindersEnabled") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(fullScreenRemindersEnabled, forKey: "fullScreenRemindersEnabled")
@@ -208,6 +225,18 @@ enum PauseDuration: CaseIterable, Equatable {
                 return
             }
         }
+        let idleTransition = idlePolicy.update(idleSeconds: idleSecondsProvider())
+        if idleTransition != .unchanged {
+            onIdleTransition?(idleTransition)
+        }
+        switch idleTransition {
+        case .becameIdle:
+            return
+        case .returnedActive:
+            restartAllReminders(at: now)
+        case .unchanged:
+            if idlePolicy.isIdle { return }
+        }
         if restEnabled {
             remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
             if remaining == 0 {
@@ -277,6 +306,7 @@ enum PauseDuration: CaseIterable, Equatable {
         }
         if screenPolicy.unavailable { return "屏幕休息期间已暂停提醒" }
         if fullscreenPolicy.suppressesAutomaticReminders { return "全屏期间已暂停提醒" }
+        if idlePolicy.isIdle { return "暂离空闲，回来后重新计时" }
         var upcoming: [(String, Int)] = []
         if restEnabled { upcoming.append(("看远处", remaining)) }
         if closedEyesEnabled { upcoming.append(("闭眼", closedEyesRemaining)) }
@@ -308,6 +338,14 @@ enum PauseDuration: CaseIterable, Equatable {
         closedEyesRemaining = seconds
         closedEyesDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
     }
+    func restartAllReminders() { restartAllReminders(at: nil) }
+
+    private func restartAllReminders(at now: Date?) {
+        restart(at: now)
+        restartClosedEyes(at: now)
+        restartBlink(at: now)
+    }
+
     func restart() { restart(at: nil) }
 
     private func restart(at now: Date?) {

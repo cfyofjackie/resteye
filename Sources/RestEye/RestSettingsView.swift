@@ -610,6 +610,15 @@ struct RestSettingsView: View {
             }
         }
 
+        SettingsCardSection("智能空闲检测", isGlass: isGlass) {
+            SettingsRow(
+                "无操作时自动暂停",
+                subtitle: "5 分钟无键鼠或触控板操作时自动暂停，回来后重新计时。"
+            ) {
+                SettingsToggle(isOn: $model.idleDetectionEnabled, isGlass: isGlass)
+            }
+        }
+
         SettingsCardSection("界面风格", isGlass: isGlass) {
             SettingsRow("主题外观") {
                 SettingsSegmentControl(
@@ -1240,7 +1249,7 @@ private struct SettingsStatusHeader: View {
 
     private var statusDotColor: Color {
         if isIsolatedTest || !model.hasEnabledScheduledReminder { return .secondary }
-        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
+        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders || model.idlePolicy.isIdle {
             return .orange
         }
         return isGlass ? .green : Color(red: 0.92, green: 0.74, blue: 0.14)

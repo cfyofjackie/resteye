@@ -119,7 +119,7 @@ struct MenuView: View {
 
     private var statusDotColor: Color {
         if !canPauseReminders { return .secondary }
-        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders {
+        if model.paused || model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders || model.idlePolicy.isIdle {
             return .orange
         }
         return isGlass ? .green : Color(red: 0.92, green: 0.74, blue: 0.14)
@@ -381,7 +381,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
                                              showsFullscreenPause: false, isFullscreenTemporarilyPaused: false)
             }
             self.model.refreshFullscreen()
-            let warning = self.model.paused || self.model.screenPolicy.unavailable || self.model.fullscreenPolicy.suppressesAutomaticReminders
+            let warning = self.model.paused || self.model.screenPolicy.unavailable || self.model.fullscreenPolicy.suppressesAutomaticReminders || self.model.idlePolicy.isIdle
             return NotchContextMenuState(
                 statusText: self.model.statusText,
                 resumeTitle: self.model.resumeActionTitle,
@@ -663,7 +663,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
         } else {
             let statusPauseItem = NSMenuItem(title: model.statusText, action: nil, keyEquivalent: "")
             statusPauseItem.isEnabled = true
-            let warning = model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders
+            let warning = model.screenPolicy.unavailable || model.fullscreenPolicy.suppressesAutomaticReminders || model.idlePolicy.isIdle
             let dotColor: NSColor = warning ? .systemOrange : .systemGreen
             let dotConfig = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
                 .applying(.init(paletteColors: [dotColor]))
