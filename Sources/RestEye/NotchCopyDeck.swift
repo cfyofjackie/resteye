@@ -30,9 +30,15 @@ struct NotchCopyDeck {
         .init(title: "给眼睛润一润", subtitle: "慢慢眨两下", action: "眨完啦")
     ]
 
+    static let waterPrompts: [NotchCopyPair] = [
+        .init(title: "喝口水吧", subtitle: "润一润嗓子，顺便喘口气", action: "好呀"),
+        .init(title: "补点水啦", subtitle: "小口喝一点，别忘了自己", action: "喝好啦")
+    ]
+
     private var lastIdleIndex: Int?
     private var lastFinishedIndex: Int?
     private var lastBlinkIndex: Int?
+    private var lastWaterIndex: Int?
 
     mutating func nextIdle() -> String {
         let index = pickIndex(count: Self.idlePrompts.count, excluding: lastIdleIndex)
@@ -50,6 +56,12 @@ struct NotchCopyDeck {
         let index = pickIndex(count: Self.blinkPrompts.count, excluding: lastBlinkIndex)
         lastBlinkIndex = index
         return Self.blinkPrompts[index]
+    }
+
+    mutating func nextWater() -> NotchCopyPair {
+        let index = pickIndex(count: Self.waterPrompts.count, excluding: lastWaterIndex)
+        lastWaterIndex = index
+        return Self.waterPrompts[index]
     }
 
     private func pickIndex(count: Int, excluding previous: Int?) -> Int {

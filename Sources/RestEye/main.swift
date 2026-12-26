@@ -368,13 +368,26 @@ private struct MenuRowButtonStyle: ButtonStyle {
             guard let self = self, !self.popover.isShown, self.settingsWindow?.isKeyWindow != true else { return false }
             return self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
         }
+        model.onWaterDue = { [weak self] in
+            guard !CommandLine.arguments.contains("--isolated-test") else { return false }
+            guard let self = self, !self.popover.isShown, self.settingsWindow?.isKeyWindow != true else { return false }
+            return self.notchExperiment.showWaterReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
+        }
+        model.onStandUpDue = { [weak self] in
+            guard !CommandLine.arguments.contains("--isolated-test") else { return }
+            guard let self, !self.notchExperiment.isRestRunning else { return }
+            self.showRestActivity(.longBreak)
+        }
         notchExperiment.onLater = { [weak self] in self?.model.snooze() }
         notchExperiment.onRestComplete = { [weak self] in
             guard let self = self else { return }
             self.model.restart()
             self.model.restartBlink()
         }
-        notchExperiment.longBreakDuration = { [weak self] in (self?.model.longBreakMinutes ?? 5) * 60 }
+        notchExperiment.longBreakDuration = { [weak self] in
+            guard let self else { return 60 }
+            return self.model.standUpEnabled ? 60 : (self.model.longBreakMinutes * 60)
+        }
         notchExperiment.contextMenuStateProvider = { [weak self] in
             guard let self else {
                 return NotchContextMenuState(statusText: "休息一下", resumeTitle: "继续提醒", isPaused: false, isStatusWarning: false,

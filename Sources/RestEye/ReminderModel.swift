@@ -115,7 +115,33 @@ enum PauseDuration: CaseIterable, Equatable {
     @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
     }
-    var hasEnabledScheduledReminder: Bool { restEnabled || closedEyesEnabled || blinkEnabled }
+    @Published var waterEnabled = UserDefaults.standard.object(forKey: "waterEnabled") as? Bool ?? false {
+        didSet {
+            UserDefaults.standard.set(waterEnabled, forKey: "waterEnabled")
+            if waterEnabled { restartWater() }
+        }
+    }
+    @Published var waterInterval: Int {
+        didSet { UserDefaults.standard.set(waterInterval, forKey: "waterInterval"); restartWater() }
+    }
+    @Published var waterRemaining = 2700
+    private var waterDeadline: CountdownDeadline
+    var onWaterDue: (() -> Bool)?
+    @Published var standUpEnabled = UserDefaults.standard.object(forKey: "standUpEnabled") as? Bool ?? false {
+        didSet {
+            UserDefaults.standard.set(standUpEnabled, forKey: "standUpEnabled")
+            if standUpEnabled { restartStandUp() }
+        }
+    }
+    @Published var standUpMinutes: Int {
+        didSet { UserDefaults.standard.set(standUpMinutes, forKey: "standUpMinutes"); restartStandUp() }
+    }
+    @Published private(set) var continuousActiveSeconds = 0
+    @Published var standUpRemaining = 3600
+    var onStandUpDue: (() -> Void)?
+    var hasEnabledScheduledReminder: Bool {
+        restEnabled || closedEyesEnabled || blinkEnabled || waterEnabled || standUpEnabled
+    }
     @Published var blinkInterval: Int {
         didSet { UserDefaults.standard.set(blinkInterval, forKey: "blinkInterval"); restartBlink() }
     }
@@ -165,11 +191,20 @@ enum PauseDuration: CaseIterable, Equatable {
         closedEyesDuration = [10, 20, 30].contains(savedClosedEyesDuration) ? savedClosedEyesDuration : 10
         let savedBlink = UserDefaults.standard.integer(forKey: "blinkInterval")
         blinkInterval = [3, 5, 10].contains(savedBlink) ? savedBlink : 5
+        let savedWater = UserDefaults.standard.integer(forKey: "waterInterval")
+        let initialWater = [30, 45, 60, 90].contains(savedWater) ? savedWater : 45
+        waterInterval = initialWater
+        let savedStandUp = UserDefaults.standard.integer(forKey: "standUpMinutes")
+        let initialStandUp = [45, 60, 90].contains(savedStandUp) ? savedStandUp : 60
+        standUpMinutes = initialStandUp
         animationStyle = min(2, max(0, UserDefaults.standard.integer(forKey: "animationStyle")))
         deadline = CountdownDeadline(seconds: Double(initialInterval * 60))
         remaining = initialInterval * 60
         closedEyesDeadline = CountdownDeadline(seconds: Double(initialClosedInterval * 60))
         closedEyesRemaining = initialClosedInterval * 60
+        waterDeadline = CountdownDeadline(seconds: Double(initialWater * 60))
+        waterRemaining = initialWater * 60
+        standUpRemaining = initialStandUp * 60
         restartBlink()
         if !showMenuBarIcon {
             placement = .notch
@@ -199,7 +234,7 @@ enum PauseDuration: CaseIterable, Equatable {
         case .resumed:
             // This is a new work period, not time owed from before the break.
             // Keep the independent manual pause flag untouched.
-            restart(); restartClosedEyes(); restartBlink()
+            restartAllReminders()
         case .unchanged: break
         }
     }
@@ -237,6 +272,15 @@ enum PauseDuration: CaseIterable, Equatable {
         case .unchanged:
             if idlePolicy.isIdle { return }
         }
+        continuousActiveSeconds += 1
+        if standUpEnabled {
+            standUpRemaining = max(0, standUpMinutes * 60 - continuousActiveSeconds)
+            if standUpRemaining == 0 {
+                restartAllReminders(at: now)
+                onStandUpDue?()
+                return // Stand-up break resets all shorter reminders.
+            }
+        }
         if restEnabled {
             remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
             if remaining == 0 {
@@ -245,6 +289,9 @@ enum PauseDuration: CaseIterable, Equatable {
                     resetClosedEyesCountdown(seconds: 60, at: now)
                 }
                 restartBlink(at: now)
+                if waterEnabled && waterRemaining < 180 {
+                    resetWaterCountdown(seconds: 180, at: now)
+                }
                 onDue?()
                 return // A look-away reminder takes priority over simultaneous reminders.
             }
@@ -257,18 +304,32 @@ enum PauseDuration: CaseIterable, Equatable {
                     resetRestCountdown(seconds: 60, at: now)
                 }
                 restartBlink(at: now)
+                if waterEnabled && waterRemaining < 180 {
+                    resetWaterCountdown(seconds: 180, at: now)
+                }
                 onClosedEyesDue?()
                 return
             }
         }
-        guard blinkEnabled else { return }
-        blinkRemaining = blinkClock.remaining(at: now)
-        if blinkRemaining == 0 {
-            if onBlinkDue?() == true {
-                restartBlink(at: now)
+        if blinkEnabled {
+            blinkRemaining = blinkClock.remaining(at: now)
+            if blinkRemaining == 0 {
+                if onBlinkDue?() == true {
+                    restartBlink(at: now)
+                    return
+                } else {
+                    blinkRemaining = 30
+                    blinkClock.postpone(seconds: 30, at: now)
+                }
+            }
+        }
+        guard waterEnabled else { return }
+        waterRemaining = max(0, Int(ceil(waterDeadline.secondsLeft(now: now))))
+        if waterRemaining == 0 {
+            if onWaterDue?() == true {
+                restartWater(at: now)
             } else {
-                blinkRemaining = 30
-                blinkClock.postpone(seconds: 30, at: now)
+                resetWaterCountdown(seconds: 60, at: now)
             }
         }
     }
@@ -293,7 +354,7 @@ enum PauseDuration: CaseIterable, Equatable {
     private func applyFullscreenTransition(wasSuppressed: Bool) {
         let suppressed = fullscreenPolicy.suppressesAutomaticReminders
         guard wasSuppressed != suppressed else { return }
-        restart(); restartClosedEyes(); restartBlink()
+        restartAllReminders()
         if suppressed { onFullscreenSuppression?() }
     }
     var statusText: String {
@@ -311,6 +372,8 @@ enum PauseDuration: CaseIterable, Equatable {
         if restEnabled { upcoming.append(("看远处", remaining)) }
         if closedEyesEnabled { upcoming.append(("闭眼", closedEyesRemaining)) }
         if blinkEnabled { upcoming.append(("眨眼", blinkRemaining)) }
+        if waterEnabled { upcoming.append(("喝水", waterRemaining)) }
+        if standUpEnabled { upcoming.append(("站起来", standUpRemaining)) }
         if let next = upcoming.min(by: { $0.1 < $1.1 }) {
             return "下次\(next.0)还有 \(Self.formatCountdown(next.1))"
         }
@@ -338,12 +401,30 @@ enum PauseDuration: CaseIterable, Equatable {
         closedEyesRemaining = seconds
         closedEyesDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
     }
+    func restartWater() { restartWater(at: nil) }
+
+    private func restartWater(at now: Date?) {
+        resetWaterCountdown(seconds: waterInterval * 60, at: now)
+    }
+
+    private func resetWaterCountdown(seconds: Int, at now: Date? = nil) {
+        waterRemaining = seconds
+        waterDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
+    }
+
+    func restartStandUp() {
+        continuousActiveSeconds = 0
+        standUpRemaining = standUpMinutes * 60
+    }
+
     func restartAllReminders() { restartAllReminders(at: nil) }
 
     private func restartAllReminders(at now: Date?) {
         restart(at: now)
         restartClosedEyes(at: now)
         restartBlink(at: now)
+        restartWater(at: now)
+        restartStandUp()
     }
 
     func restart() { restart(at: nil) }

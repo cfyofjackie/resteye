@@ -624,6 +624,13 @@ struct NotchExperimentView: View {
         return panel != nil
     }
 
+    func showWaterReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
+        guard panel == nil else { return false }
+        show(shaded: shaded, preferredScreen: preferredScreen, blinkReminder: true)
+        playback?.blinkCopy = copyDeck.nextWater()
+        return panel != nil
+    }
+
     func previewBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) {
         guard panel == nil || requestedClose || closing else { return }
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
@@ -764,7 +771,7 @@ struct NotchExperimentView: View {
         }
         if completedRest {
             if hapticEnabled(),
-               session.activity == .lookingAway || session.activity == .closedEyes || session.activity == .combined {
+               session.activity == .lookingAway || session.activity == .closedEyes || session.activity == .combined || session.activity == .longBreak {
                 HapticFeedback.playRestCompletePulse()
             }
             onRestComplete?()

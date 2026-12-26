@@ -147,6 +147,23 @@ struct RestSettingsView: View {
         ]
     }
 
+    private var waterIntervalOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 30, buttonTitle: "30 min", displayValue: "30", unit: "min", isMajor: true),
+            WheelOption(value: 45, buttonTitle: "45 min", displayValue: "45", unit: "min", isMajor: false),
+            WheelOption(value: 60, buttonTitle: "60 min", displayValue: "60", unit: "min", isMajor: true),
+            WheelOption(value: 90, buttonTitle: "90 min", displayValue: "90", unit: "min", isMajor: true)
+        ]
+    }
+
+    private var standUpMinutesOptions: [WheelOption<Int>] {
+        [
+            WheelOption(value: 45, buttonTitle: "45 min", displayValue: "45", unit: "min", isMajor: true),
+            WheelOption(value: 60, buttonTitle: "60 min", displayValue: "60", unit: "min", isMajor: true),
+            WheelOption(value: 90, buttonTitle: "90 min", displayValue: "90", unit: "min", isMajor: true)
+        ]
+    }
+
     private var longBreakOptions: [WheelOption<Int>] {
         [
             WheelOption(value: 3, buttonTitle: "3 min", displayValue: "3", unit: "min", isMajor: true),
@@ -408,6 +425,11 @@ struct RestSettingsView: View {
 
     @ViewBuilder
     private var remindersSections: some View {
+        Text("短休息")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 6)
+
         CollapsibleReminderCard("看远处", isOn: $model.restEnabled, subtitle: "独立计时，抬眼看看窗外或远处。", isGlass: isGlass) {
             SettingsRow("间隔") {
                 UnifiedOptionPicker(
@@ -456,11 +478,47 @@ struct RestSettingsView: View {
             }
         }
 
-        CollapsibleReminderCard("眨眼提醒", isOn: $model.blinkEnabled, subtitle: "轻提示自动收起。", isGlass: isGlass) {
+        Text("轻提示")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 6)
+            .padding(.top, 4)
+
+        CollapsibleReminderCard("眨眼提醒", isOn: $model.blinkEnabled, subtitle: "探头轻提示，自动收起。", isGlass: isGlass) {
             SettingsRow("间隔") {
                 UnifiedOptionPicker(
                     options: blinkIntervalOptions,
                     selection: $model.blinkInterval,
+                    interactionStyle: .rulerWheel,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
+            }
+        }
+
+        CollapsibleReminderCard("喝口水", isOn: $model.waterEnabled, subtitle: "探头轻提示，自动收起，大休息后自动避让。", isGlass: isGlass) {
+            SettingsRow("间隔") {
+                UnifiedOptionPicker(
+                    options: waterIntervalOptions,
+                    selection: $model.waterInterval,
+                    interactionStyle: .rulerWheel,
+                    isGlass: isGlass,
+                    wheelWidth: 112
+                )
+            }
+        }
+
+        Text("久坐活动")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 6)
+            .padding(.top, 4)
+
+        CollapsibleReminderCard("站起来转转", isOn: $model.standUpEnabled, subtitle: "按连续活跃时长触发（离开 5 分钟自动清零），触发后重置短休息与轻提示。", isGlass: isGlass) {
+            SettingsRow("连续活跃多久提醒") {
+                UnifiedOptionPicker(
+                    options: standUpMinutesOptions,
+                    selection: $model.standUpMinutes,
                     interactionStyle: .rulerWheel,
                     isGlass: isGlass,
                     wheelWidth: 112
