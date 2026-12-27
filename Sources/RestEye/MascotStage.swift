@@ -38,9 +38,9 @@ struct MascotStage: View {
 
     private var cue: MascotCue {
         if playback.sleeping { return .sleeping }
-        if playback.updatePrompt { return playback.menuBar ? .greeting : .notchGreeting }
+        if playback.updatePrompt { return .notchGreeting }
         if playback.blinkPrompt { return .blinking }
-        if !playback.restMode { return playback.menuBar ? .greeting : .notchGreeting }
+        if !playback.restMode { return .notchGreeting }
         switch playback.session.phase {
         case .invitation, .preparing: return .preparing
         case .lookingAway: return .lookingAway

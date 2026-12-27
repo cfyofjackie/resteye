@@ -613,9 +613,8 @@ struct RestSettingsView: View {
 
             SettingsCardDivider(isGlass: isGlass)
 
-            SettingsRow("刘海展开时显示快捷按钮", subtitle: "默认关闭，保持悬停界面极简。") {
+            SettingsRow("展开时显示快捷按钮", subtitle: "默认关闭，刘海和菜单栏展开均生效。") {
                 SettingsToggle(isOn: $model.showNotchShortcuts, isGlass: isGlass)
-                    .disabled(model.placement != .notch)
             }
         }
 

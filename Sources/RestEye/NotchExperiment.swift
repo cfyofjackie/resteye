@@ -19,13 +19,13 @@ import SwiftUI
     @Published var blinkCopy = NotchCopyDeck.blinkPrompts[0]
     var updater: AppUpdater?
 
-    var showsShortcuts: Bool { menuBar || showNotchShortcuts }
+    var showsShortcuts: Bool { showNotchShortcuts }
 
     func expandedHeight(for metrics: NotchMetrics) -> CGFloat {
-        if updatePrompt { return metrics.height + 168 }
-        if blinkPrompt { return metrics.height + 154 }
+        if updatePrompt { return metrics.height + NotchMetrics.bodyUpdateHeight }
+        if blinkPrompt { return metrics.height + NotchMetrics.bodyBlinkHeight }
         if restMode { return metrics.openHeight }
-        return metrics.height + 164
+        return metrics.height + NotchMetrics.bodyIdleHeight
     }
 
     weak var gazeWindow: NSWindow?
@@ -327,17 +327,17 @@ struct NotchExperimentView: View {
             MascotStage(playback: playback, motion: playback.motion, shaded: shaded, width: metrics.openWidth, mascot: mascot, dogInk: dogInk)
                 .allowsHitTesting(false)
         }
-        .padding(.top, metrics.height + (playback.menuBar ? 12 : 8))
+        .padding(.top, metrics.height + 8)
         .frame(width: metrics.openWidth, height: metrics.openHeight, alignment: .top)
         .opacity(playback.contentVisible ? 1 : 0)
         // The content does not reflow, and it cannot escape the moving black surface.
         .frame(width: playback.expanded || playback.menuBar ? metrics.openWidth : metrics.closedWidth,
-               height: playback.expanded || playback.menuBar ? playback.expandedHeight(for: metrics) : metrics.height,
+               height: playback.expanded ? playback.expandedHeight(for: metrics) : (playback.menuBar ? 28 : metrics.height),
                alignment: .top)
         .background(.black)
         .clipShape(surface)
         .opacity(playback.menuBar && !playback.expanded ? 0 : 1)
-        .offset(y: playback.menuBar && !playback.expanded ? -8 : 0)
+        .offset(y: playback.menuBar && !playback.expanded ? -4 : 0)
         .frame(width: metrics.canvasSize.width, height: metrics.canvasSize.height, alignment: .top)
         .ignoresSafeArea()
     }
@@ -594,7 +594,7 @@ struct NotchExperimentView: View {
         let region = expandedRegion(in: panel, metrics: metrics, playback: playback)
         let point = NSEvent.mouseLocation
         let top = region.maxY - metrics.height
-        guard point.y <= top, containsPointer(point, in: region, floating: false) else { return nil }
+        guard point.y <= top, containsPointer(point, in: region, floating: playback.menuBar) else { return nil }
         let dx = point.x - region.midX
         // The drawing uses downward-positive coordinates and starts 8pt below the notch.
         let dy = top - 8 - eyeCenterY - point.y

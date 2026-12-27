@@ -37,11 +37,19 @@ struct NotchSurface: Shape {
 }
 
 struct NotchMetrics {
+    static let bodyWidth: CGFloat = 264
+    static let bodyIdleHeight: CGFloat = 164
+    static let bodyBlinkHeight: CGFloat = 154
+    static let bodyUpdateHeight: CGFloat = 168
+    static let bodyRestHeight: CGFloat = 194
+
     let width: CGFloat
     let height: CGFloat
     var closedWidth: CGFloat { width + 12 } // Room for the concave shoulders.
-    var openWidth: CGFloat { max(300, closedWidth + 48) }
-    var openHeight: CGFloat { height + 194 }
+    /// Single unified content width shared by both notch and menu bar cards.
+    /// Keeps the visible body below the notch at a consistent golden-like ~1.61:1 ratio.
+    var openWidth: CGFloat { max(Self.bodyWidth, closedWidth + 40) }
+    var openHeight: CGFloat { height + Self.bodyRestHeight }
     var canvasSize: CGSize { CGSize(width: openWidth + 24, height: openHeight + 20) }
 }
 
