@@ -49,7 +49,7 @@ import AppKit
         var suspensions = 0
         var rest = EyeRestSession()
         rest.start(activity: .closedEyes)
-        model.onDue = { due += 1 }
+        model.onDue = { due += 1; return true }
         model.onBlinkDue = { blinkDue += 1; return true }
         model.onScreenUnavailable = { suspensions += 1; rest.cancel() }
         model.remaining = 15 * 60

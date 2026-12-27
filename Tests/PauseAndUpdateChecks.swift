@@ -14,12 +14,21 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         let model = ReminderModel(monitorScreen: false)
         defer { model.stop() }
 
+        model.fullscreenApplicationProvider = { nil }
+        model.idleSecondsProvider = { nil }
+        model.restEnabled = true
+        model.waterEnabled = true
+        model.waterInterval = 45
+
         let base = Date(timeIntervalSince1970: 2_000_000)
         model.interval = 20
         model.blinkInterval = 5
         model.blinkEnabled = true
         let initialRemaining = model.remaining
         let initialBlink = model.blinkRemaining
+        let initialWater = model.waterRemaining
+        var waterShown = 0
+        model.onWaterDue = { waterShown += 1; return true }
 
         // 1. Timed pause: 30 minutes freezes both rest and blink countdowns, then auto-resumes.
         model.pause(for: .minutes30, at: base)
@@ -38,6 +47,9 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         check(model.pauseRemaining == nil, "pauseRemaining should clear after auto-resume")
         check(model.remaining == initialRemaining, "rest countdown should resume from frozen value")
 
+        model.tick(now: base.addingTimeInterval(30 * 60 + 10))
+        check(model.waterRemaining == initialWater - 10 && waterShown == 0, "water should resume from the frozen deadline")
+
         // 2. Timed pause: 1 hour formats with hours and supports early manual resume.
         let base2 = base.addingTimeInterval(40 * 60)
         model.pause(for: .hour1, at: base2)
@@ -55,6 +67,25 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         model.resume()
         check(!model.paused, "resume should clear indefinite pause")
 
+        let resumeBase = Date()
+        model.blinkEnabled = false
+        model.closedEyesEnabled = false
+        model.standUpEnabled = false
+        model.restEnabled = false
+        model.waterEnabled = false
+        model.pause(for: .minutes30, at: resumeBase)
+        model.tick(now: resumeBase.addingTimeInterval(1800))
+        check(!model.paused && model.pauseRemaining == nil, "timed pause should expire with all reminders off")
+
+        model.waterEnabled = true
+        model.fullScreenRemindersEnabled = false
+        model.fullscreenApplicationProvider = { 1234 }
+        model.refreshFullscreen()
+        check(model.fullscreenPolicy.suppressesAutomaticReminders, "test fullscreen should suppress reminders")
+        model.pause(for: .minutes30, at: resumeBase)
+        model.tick(now: resumeBase.addingTimeInterval(1800))
+        check(!model.paused && model.pauseRemaining == nil && waterShown == 0, "timed pause should expire while fullscreen is suppressing reminders")
+
         // 4. SemanticVersion parsing & comparison.
         let v030 = SemanticVersion(string: "0.3.0")
         let v031 = SemanticVersion(string: "v0.3.1")
@@ -65,6 +96,6 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
         check(SemanticVersion(string: "v0.3.0") == v030, "leading v should normalize")
         check(SemanticVersion(string: "not-a-version") == nil, "invalid semver should return nil")
 
-        print("PASS: timed 30m/1h pause, auto-resume, early resume, indefinite pause, semver comparison")
+        print("PASS: timed 30m/1h pause, auto-resume under suppression or with all reminders off, early resume, water deadline, indefinite pause, semver comparison")
     }
 }

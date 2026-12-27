@@ -33,7 +33,7 @@ struct IdleActivityPolicy: Equatable {
         return .unchanged
     }
 
-    mutating func update(idleSeconds: TimeInterval) -> IdleTransition {
+    mutating func update(idleSeconds: TimeInterval?) -> IdleTransition {
         guard isEnabled else {
             if isIdle {
                 isIdle = false
@@ -41,12 +41,12 @@ struct IdleActivityPolicy: Equatable {
             }
             return .unchanged
         }
-        let clamped = max(0, idleSeconds)
-        if !isIdle && clamped >= thresholdSeconds {
+        guard let idleSeconds, idleSeconds.isFinite, idleSeconds >= 0 else { return .unchanged }
+        if !isIdle && idleSeconds >= thresholdSeconds {
             isIdle = true
             return .becameIdle
         }
-        if isIdle && clamped < thresholdSeconds {
+        if isIdle && idleSeconds < thresholdSeconds {
             isIdle = false
             return .returnedActive
         }
@@ -61,32 +61,10 @@ struct IdleActivityPolicy: Equatable {
 enum SystemIdleTime {
     /// Returns seconds since the last user input event (keyboard, mouse, trackpad).
     /// Requires no Accessibility or Screen Recording permissions on macOS.
-    static func secondsSinceLastInput() -> TimeInterval {
-        let types: [CGEventType] = [
-            .keyDown,
-            .keyUp,
-            .flagsChanged,
-            .mouseMoved,
-            .leftMouseDown,
-            .leftMouseUp,
-            .leftMouseDragged,
-            .rightMouseDown,
-            .rightMouseUp,
-            .rightMouseDragged,
-            .otherMouseDown,
-            .otherMouseUp,
-            .scrollWheel,
-        ]
-        var minimum = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .null)
-        if !minimum.isFinite || minimum < 0 {
-            minimum = .infinity
-        }
-        for type in types {
-            let value = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
-            if value.isFinite && value >= 0 {
-                minimum = min(minimum, value)
-            }
-        }
-        return minimum.isFinite ? minimum : 0
+    static func secondsSinceLastInput() -> TimeInterval? {
+        // CoreGraphics defines kCGAnyInputEventType as the all-bits-set CGEventType.
+        guard let inputEvent = CGEventType(rawValue: UInt32.max) else { return nil }
+        let seconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: inputEvent)
+        return seconds.isFinite && seconds >= 0 ? seconds : nil
     }
 }

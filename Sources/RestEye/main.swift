@@ -303,7 +303,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSMenuDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSMenuDelegate, NSWindowDelegate {
     let model = ReminderModel(monitorScreen: !CommandLine.arguments.contains("--isolated-test"))
     let themeStore = SettingsUIThemeStore()
     let updater = AppUpdater()
@@ -315,10 +315,14 @@ private struct MenuRowButtonStyle: ButtonStyle {
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var onboardingPolicy = OnboardingPresentationPolicy()
     private var activeStatusMenu: NSMenu?
     private var modelObservers = Set<AnyCancellable>()
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        let needsOnboarding = CommandLine.arguments.contains("--show-onboarding") ||
+            (!UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") && !CommandLine.arguments.contains("--settings"))
+        onboardingPolicy.isOnboardingActive = needsOnboarding
         if let button = statusItem.button {
             button.image = mascotImage(eyeHeight: 2)
             button.toolTip = Bundle.main.bundleIdentifier == "local.rest-eye.beta" ? "休息一下 · 测试版" : "休息一下"
@@ -348,47 +352,42 @@ private struct MenuRowButtonStyle: ButtonStyle {
         menuController.sizingOptions = .preferredContentSize
         popover.contentViewController = menuController
         model.onDue = { [weak self] in
-            guard !CommandLine.arguments.contains("--isolated-test") else { return }
-            guard let self, !self.notchExperiment.isRestRunning else { return }
-            self.showRestActivity(.lookingAway)
+            guard let self, self.canShowScheduledReminder else { return false }
+            return self.showRestActivity(.lookingAway, source: .automatic)
         }
         model.onClosedEyesDue = { [weak self] in
-            guard !CommandLine.arguments.contains("--isolated-test") else { return }
-            guard let self, !self.notchExperiment.isRestRunning else { return }
-            self.showRestActivity(.closedEyes)
+            guard let self, self.canShowScheduledReminder else { return false }
+            return self.showRestActivity(.closedEyes, source: .automatic)
+        }
+        model.onStandUpDue = { [weak self] in
+            guard let self, self.canShowScheduledReminder else { return false }
+            return self.showRestActivity(.longBreak, source: .automatic)
         }
         model.onFullscreenSuppression = { [weak self] in self?.notchExperiment.suspendAutomaticPresentation() }
         model.onScreenUnavailable = { [weak self] in
             self?.notchExperiment.suspendPresentation()
             self?.popover.performClose(nil)
         }
-        notchExperiment.canPresent = { [weak self] in self?.model.screenPolicy.unavailable == false }
-        notchExperiment.canPresentAutomatically = { [weak self] in self?.model.fullscreenPolicy.suppressesAutomaticReminders == false }
+        notchExperiment.canPresent = { [weak self] in
+            guard let self else { return false }
+            return self.onboardingPolicy.canPresent(screenUnavailable: self.model.screenPolicy.unavailable)
+        }
+        notchExperiment.canPresentAutomatically = { [weak self] in
+            self?.model.fullscreenPolicy.suppressesAutomaticReminders == false
+        }
         model.onBlinkDue = { [weak self] in
-            guard !CommandLine.arguments.contains("--isolated-test") else { return false }
-            guard let self = self, !self.popover.isShown, self.settingsWindow?.isKeyWindow != true else { return false }
+            guard let self, self.canShowScheduledReminder else { return false }
             return self.notchExperiment.showBlinkReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
         }
         model.onWaterDue = { [weak self] in
-            guard !CommandLine.arguments.contains("--isolated-test") else { return false }
-            guard let self = self, !self.popover.isShown, self.settingsWindow?.isKeyWindow != true else { return false }
+            guard let self, self.canShowScheduledReminder else { return false }
             return self.notchExperiment.showWaterReminder(shaded: self.model.shaded, preferredScreen: self.statusItem.button?.window?.screen)
         }
-        model.onStandUpDue = { [weak self] in
-            guard !CommandLine.arguments.contains("--isolated-test") else { return }
-            guard let self, !self.notchExperiment.isRestRunning else { return }
-            self.showRestActivity(.longBreak)
-        }
         notchExperiment.onLater = { [weak self] in self?.model.snooze() }
-        notchExperiment.onRestComplete = { [weak self] in
-            guard let self = self else { return }
-            self.model.restart()
-            self.model.restartBlink()
+        notchExperiment.onRestComplete = { [weak self] activity, source in
+            self?.model.restCompleted(activity, source: source)
         }
-        notchExperiment.longBreakDuration = { [weak self] in
-            guard let self else { return 60 }
-            return self.model.standUpEnabled ? 60 : (self.model.longBreakMinutes * 60)
-        }
+        notchExperiment.longBreakDuration = { [weak self] in (self?.model.longBreakMinutes ?? 5) * 60 }
         notchExperiment.contextMenuStateProvider = { [weak self] in
             guard let self else {
                 return NotchContextMenuState(statusText: "休息一下", resumeTitle: "继续提醒", isPaused: false, isStatusWarning: false,
@@ -424,6 +423,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
             || CommandLine.arguments.contains("--verify-backend-presentation")
             || CommandLine.arguments.contains("--verify-screen-availability")
             || CommandLine.arguments.contains("--verify-quick-menu")
+            || CommandLine.arguments.contains("--verify-onboarding")
         if !isAutomatedCheck {
             updater.startAutomaticChecks()
         }
@@ -465,14 +465,32 @@ private struct MenuRowButtonStyle: ButtonStyle {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.openSettings() }
             } else { openSettings() }
         }
-        if CommandLine.arguments.contains("--show-onboarding") ||
-            (!UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") && !CommandLine.arguments.contains("--settings")) {
-            openOnboarding()
-        }
+        if needsOnboarding { openOnboarding() }
         if CommandLine.arguments.contains("--preview-blink") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.previewBlinkReminder() }
         }
         #if DEBUG
+        if CommandLine.arguments.contains("--verify-onboarding") {
+            let completedBefore = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+            let preference = model.showMenuBarIcon
+            openOnboarding()
+            precondition(onboardingPolicy.isOnboardingActive && !statusItem.isVisible)
+            notchExperiment.canPresentAutomatically = { true }
+            precondition(!showRestActivity(.lookingAway, source: .automatic))
+            precondition(!showRestActivity(.closedEyes, source: .manual))
+            precondition(!notchExperiment.showWaterReminder(shaded: false, preferredScreen: nil))
+            precondition(notchExperiment.panel == nil)
+            guard let window = onboardingWindow else { preconditionFailure("Missing onboarding window") }
+            window.performClose(nil)
+            let hasNotch = NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+            precondition(!onboardingPolicy.isOnboardingActive && onboardingWindow == nil)
+            precondition(statusItem.isVisible == (preference || !hasNotch))
+            precondition(UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") == completedBefore)
+            print("PASS: onboarding blocks rest and light prompts, red close restores menu visibility without completing onboarding")
+            fflush(stdout)
+            NSApp.terminate(nil)
+            return
+        }
         if CommandLine.arguments.contains("--verify-backend-presentation") {
             let preference = model.showMenuBarIcon
             updateStatusItemVisibility(preference: false)
@@ -535,7 +553,8 @@ private struct MenuRowButtonStyle: ButtonStyle {
     }
 
     private func updateStatusItemVisibility(preference: Bool) {
-        let visible = preference || !NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+        let hasNotch = NSScreen.screens.contains { $0.safeAreaInsets.top > 0 }
+        let visible = onboardingPolicy.showsStatusItem(preference: preference, hasNotch: hasNotch)
         statusItem.isVisible = visible
         if !visible { popover.performClose(nil) }
     }
@@ -768,18 +787,28 @@ private struct MenuRowButtonStyle: ButtonStyle {
         notchExperiment.quickMenuDidClose()
         if CommandLine.arguments.contains("--preview-menu") { print("RestEye settings: closed"); fflush(stdout) }
     }
+    private var canShowScheduledReminder: Bool {
+        !CommandLine.arguments.contains("--isolated-test") && !popover.isShown && settingsWindow?.isKeyWindow != true
+    }
+
     func showReminder() {
-        notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen, invitation: true)
+        notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen, invitation: true, source: .manual)
     }
     func showClosedEyes() { showRestActivity(.closedEyes) }
     func showRestActivity(_ activity: EyeRestActivity) {
-        notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen, invitation: true, activity: activity)
+        _ = showRestActivity(activity, source: .manual)
+    }
+    private func showRestActivity(_ activity: EyeRestActivity, source: RestTriggerSource) -> Bool {
+        notchExperiment.show(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen,
+                             invitation: true, activity: activity, source: source)
     }
     private func previewBlinkReminder() {
         notchExperiment.previewBlinkReminder(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen)
     }
     func openOnboarding() {
-        popover.performClose(nil)
+        onboardingPolicy.isOnboardingActive = true
+        updateStatusItemVisibility(preference: model.showMenuBarIcon)
+        notchExperiment.suspendPresentation()
         if onboardingWindow == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 496, height: 616),
@@ -790,21 +819,32 @@ private struct MenuRowButtonStyle: ButtonStyle {
             window.title = ""
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
+            window.isOpaque = false
+            window.backgroundColor = .clear
             window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
             window.center()
-            window.contentView = NSHostingView(rootView: OnboardingView(model: model) { [weak self] in
-                guard let self else { return }
+            window.delegate = self
+            window.contentView = NSHostingView(rootView: OnboardingView(model: model, themeStore: themeStore) { [weak self, weak window] in
+                guard let self, let window, self.onboardingWindow === window, self.onboardingPolicy.isOnboardingActive else { return }
+                self.onboardingPolicy.isOnboardingActive = false
                 UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+                self.statusItem.button?.image = self.mascotImage(eyeHeight: 2)
+                self.updateStatusItemVisibility(preference: self.model.showMenuBarIcon)
                 self.onboardingWindow?.orderOut(nil)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-                    self?.showNotchPeek()
-                }
+                self.showNotchPeek()
             })
             onboardingWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
         onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === onboardingWindow else { return }
+        onboardingWindow = nil
+        onboardingPolicy.isOnboardingActive = false
+        updateStatusItemVisibility(preference: model.showMenuBarIcon)
     }
 
     func openSettings() {

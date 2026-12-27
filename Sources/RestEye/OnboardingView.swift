@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     @ObservedObject var model: ReminderModel
+    @ObservedObject var themeStore: SettingsUIThemeStore
     var onComplete: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -16,6 +17,8 @@ struct OnboardingView: View {
     @State private var footerRevealed = false
     @State private var finishing = false
     @State private var waveTask: Task<Void, Never>?
+
+    private var isGlass: Bool { themeStore.theme == .liquidGlass }
 
     private var visibleMascots: [MascotKind] {
         MascotKind.allCases.filter { kind in
@@ -45,60 +48,31 @@ struct OnboardingView: View {
                     let isHovering = hoveringKind == kind
                     let isCresting = waveCrests[index] == true
                     let distanceFromSelected = rippleDistance(from: kind, to: selectedKind)
-                    let exitDelay = Double(distanceFromSelected) * 0.045
-                    Button {
+                    let exitDelay = Double(distanceFromSelected) * 0.025
+                    MascotGridCard(
+                        kind: kind,
+                        selected: selected,
+                        dogInk: model.dogInk,
+                        shaded: model.shaded,
+                        isGlass: isGlass,
+                        introDelay: 0,
+                        playIntroAction: false,
+                        ambientStartDelay: 1.5,
+                        hovering: isHovering,
+                        cresting: isCresting,
+                        hopTrigger: hopTriggers[kind, default: 0],
+                        wiggleTrigger: wiggleTriggers[kind, default: 0]
+                    ) {
                         guard !finishing else { return }
                         selectedKind = kind
                         triggerClickRipple(at: index, kind: kind)
                         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                    } label: {
-                        VStack(spacing: 5) {
-                            AnimatedMascotThumbnail(
-                                kind: kind,
-                                dogInk: model.dogInk,
-                                shaded: model.shaded,
-                                size: CGSize(width: 44, height: 36),
-                                introDelay: 0,
-                                playIntroAction: false,
-                                ambientStartDelay: 1.5,
-                                hovering: isHovering,
-                                hopTrigger: hopTriggers[kind, default: 0],
-                                wiggleTrigger: wiggleTriggers[kind, default: 0]
-                            )
-                            Text(kind.title)
-                                .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
-                                .foregroundStyle(selected ? .primary : .secondary)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(cellFill(selected: selected, hovering: isHovering, cresting: isCresting))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(cellStroke(selected: selected, hovering: isHovering, cresting: isCresting),
-                                              lineWidth: selected ? 1.4 : (isCresting ? 1.2 : 0.75))
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(.plain)
                     .opacity(finishing ? (selected ? 1 : 0) : (waveRevealed ? 1 : 0.12))
-                    .scaleEffect(
-                        finishing
-                            ? (selected ? 1.08 : 0.88)
-                            : (isCresting ? 1.09 : (waveRevealed ? 1 : 0.88))
-                    )
-                    .offset(
-                        y: finishing
-                            ? (selected ? -8 : 6)
-                            : (isCresting ? -10 : (waveRevealed ? 0 : 8))
-                    )
-                    .zIndex(isCresting ? 2 : (selected ? 1 : 0))
+                    .scaleEffect(finishing ? (selected ? 1.08 : 0.88) : (waveRevealed ? 1 : 0.88))
+                    .offset(y: finishing ? (selected ? -8 : 6) : (waveRevealed ? 0 : 8))
                     .animation(
-                        .spring(response: 0.34, dampingFraction: 0.74).delay(finishing ? exitDelay : 0),
+                        .easeOut(duration: 0.18).delay(finishing ? exitDelay : 0),
                         value: finishing
                     )
                     .onHover { inside in
@@ -122,18 +96,15 @@ struct OnboardingView: View {
                     finishing = true
                     hopTriggers[selectedKind, default: 0] += 1
                     model.mascot = selectedKind
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
                         onComplete()
                     }
                 } label: {
                     Text("就它了")
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(colorScheme == .dark ? Color(white: 0.08) : .white)
+                        .foregroundStyle(isGlass ? .primary : (colorScheme == .dark ? Color(white: 0.08) : .white))
                         .frame(width: 148, height: 36)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(colorScheme == .dark ? Color(white: 0.94) : Color(white: 0.12))
-                        )
+                        .modifier(OnboardingPrimaryButtonModifier(isGlass: isGlass, dark: colorScheme == .dark))
                 }
                 .buttonStyle(.plain)
             }
@@ -146,9 +117,17 @@ struct OnboardingView: View {
             .animation(.easeOut(duration: 0.2), value: finishing)
         }
         .frame(width: 496, height: 616)
-        .background(colorScheme == .dark ? Color(white: 0.08) : Color(white: 0.97))
+        .background {
+            if isGlass {
+                GlassWindowBackdropView()
+                    .ignoresSafeArea()
+            } else {
+                (colorScheme == .dark ? Color(white: 0.08) : Color(white: 0.97))
+                    .ignoresSafeArea()
+            }
+        }
         .onAppear {
-            selectedKind = model.mascot
+            selectedKind = .cat
             playOpeningWave()
         }
         .onDisappear {
@@ -208,30 +187,27 @@ struct OnboardingView: View {
               let ib = visibleMascots.firstIndex(of: b) else { return 0 }
         return abs(ia / 4 - ib / 4) + abs(ia % 4 - ib % 4)
     }
+}
 
-    private func cellFill(selected: Bool, hovering: Bool, cresting: Bool) -> Color {
-        if cresting {
-            return colorScheme == .dark ? Color.white.opacity(0.20) : Color.white
-        }
-        if selected {
-            return colorScheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08)
-        }
-        if hovering {
-            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045)
-        }
-        return colorScheme == .dark ? Color.white.opacity(0.03) : Color.white
-    }
+private struct OnboardingPrimaryButtonModifier: ViewModifier {
+    let isGlass: Bool
+    let dark: Bool
 
-    private func cellStroke(selected: Bool, hovering: Bool, cresting: Bool) -> Color {
-        if cresting {
-            return colorScheme == .dark ? Color.white.opacity(0.42) : Color.black.opacity(0.22)
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isGlass {
+            if #available(macOS 26.0, *) {
+                let tint: Color = dark ? Color.white.opacity(0.24) : Color.white.opacity(0.78)
+                content
+                    .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+            } else {
+                content
+                    .background(Capsule(style: .continuous).fill(dark ? Color.white.opacity(0.22) : Color.white.opacity(0.76)))
+                    .overlay(Capsule(style: .continuous).strokeBorder(dark ? Color.white.opacity(0.28) : Color.black.opacity(0.12), lineWidth: 0.75))
+            }
+        } else {
+            content
+                .background(Capsule(style: .continuous).fill(dark ? Color(white: 0.94) : Color(white: 0.12)))
         }
-        if selected {
-            return colorScheme == .dark ? Color.white.opacity(0.55) : Color.black.opacity(0.42)
-        }
-        if hovering {
-            return colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)
-        }
-        return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
     }
 }

@@ -39,13 +39,13 @@ import SwiftUI
     var onLater: (() -> Void)?
     var onFinishEarly: (() -> Void)?
     var onClose: (() -> Void)?
-    private(set) var manuallyStarted: Bool
+    private(set) var source: RestTriggerSource
 
-    init(manual: Bool = false) { manuallyStarted = manual }
+    init(source: RestTriggerSource = .automatic) { self.source = source }
 
     func start(blinking: Bool = false) {
         guard !session.running || session.phase == .preparing else { return }
-        manuallyStarted = true
+        source = .manual
         session.start(blinking: blinking, duration: durationProvider())
         restMode = true
         onStart?()
@@ -55,25 +55,27 @@ import SwiftUI
         let selected = activity ?? activityProvider()
         let duration: Int
         switch selected {
-        case .longBreak: duration = longBreakDurationProvider()
+        case .longBreak: duration = source == .automatic ? 60 : longBreakDurationProvider()
         case .closedEyes: duration = closedEyesDurationProvider()
         default: duration = durationProvider()
         }
         session.prepare(activity: selected, duration: duration)
     }
     func startActivity(_ activity: EyeRestActivity) {
-        beginActivity(activity, manual: true)
+        beginActivity(activity, source: .manual)
     }
 
-    func beginActivity(_ activity: EyeRestActivity?, manual: Bool) {
-        guard !session.running else { return }
-        manuallyStarted = manual
+    @discardableResult
+    func beginActivity(_ activity: EyeRestActivity?, source: RestTriggerSource) -> Bool {
+        guard !session.running else { return false }
+        self.source = source
         session.cancel()
         prepare(activity: activity)
         blinkPrompt = false
         updatePrompt = false
         restMode = true
         onStart?()
+        return true
     }
 }
 
@@ -354,7 +356,7 @@ struct NotchExperimentView: View {
     private var holdUntil: TimeInterval = 0
     private var copyDeck = NotchCopyDeck()
     var onLater: (() -> Void)?
-    var onRestComplete: (() -> Void)?
+    var onRestComplete: ((EyeRestActivity, RestTriggerSource) -> Void)?
     private var contextMenuOpen = false
     private var quickMenuOpen = false
     var contextMenuStateProvider: (() -> NotchContextMenuState)?
@@ -465,11 +467,13 @@ struct NotchExperimentView: View {
     }
 
     func suspendAutomaticPresentation() {
-        guard playback?.manuallyStarted != true else { return }
+        guard playback?.source != .manual else { return }
+        HapticFeedback.cancel()
         closePresentation()
     }
 
     func suspendPresentation() {
+        HapticFeedback.cancel()
         pendingManualPresentation = nil
         closePresentation()
     }
@@ -604,7 +608,7 @@ struct NotchExperimentView: View {
     }
 
     func showUpdatePrompt(shaded: Bool, preferredScreen: NSScreen?) {
-        guard !isRestRunning else { return }
+        guard canPresent(), !isRestRunning else { return }
         if let playback, !requestedClose, !closing {
             playback.updater = updater
             playback.blinkPrompt = false
@@ -615,55 +619,63 @@ struct NotchExperimentView: View {
             return
         }
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
-                         invitation: false, blinkReminder: false, updatePrompt: true, activity: nil, manual: true)
+                         invitation: false, prompt: nil, updatePrompt: true, activity: nil, source: .manual)
     }
+
+    private enum LightPrompt { case blink, water }
 
     func showBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
         guard panel == nil else { return false }
-        show(shaded: shaded, preferredScreen: preferredScreen, blinkReminder: true)
-        return panel != nil
+        return showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
+                                invitation: false, prompt: .blink, updatePrompt: false, activity: nil, source: .automatic)
     }
 
     func showWaterReminder(shaded: Bool, preferredScreen: NSScreen?) -> Bool {
         guard panel == nil else { return false }
-        show(shaded: shaded, preferredScreen: preferredScreen, blinkReminder: true)
-        playback?.blinkCopy = copyDeck.nextWater()
-        return panel != nil
+        return showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
+                                invitation: false, prompt: .water, updatePrompt: false, activity: nil, source: .automatic)
     }
 
     func previewBlinkReminder(shaded: Bool, preferredScreen: NSScreen?) {
         guard panel == nil || requestedClose || closing else { return }
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
-                         invitation: false, blinkReminder: true, updatePrompt: false, activity: nil, manual: true)
+                         invitation: false, prompt: .blink, updatePrompt: false, activity: nil, source: .manual)
     }
 
-    func show(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool = false, invitation: Bool = false, blinkReminder: Bool = false, activity: EyeRestActivity? = nil) {
+    @discardableResult
+    func show(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool = false, invitation: Bool = false,
+              activity: EyeRestActivity? = nil, source: RestTriggerSource = .automatic) -> Bool {
         showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: fromHover,
-                         invitation: invitation, blinkReminder: blinkReminder, updatePrompt: false, activity: activity, manual: activity != nil)
+                         invitation: invitation, prompt: nil, updatePrompt: false, activity: activity, source: source)
     }
 
+    @discardableResult
     private func showPresentation(shaded: Bool, preferredScreen: NSScreen?, fromHover: Bool, invitation: Bool,
-                                  blinkReminder: Bool, updatePrompt: Bool, activity: EyeRestActivity?, manual: Bool) {
-        if fromHover, restoreHiddenRest() { return }
-        guard canPresent(), manual || canPresentAutomatically() else { return }
+                                  prompt: LightPrompt?, updatePrompt: Bool, activity: EyeRestActivity?, source: RestTriggerSource) -> Bool {
+        guard canPresent(), source == .manual || (canPresentAutomatically() && !quickMenuOpen) else { return false }
+        if fromHover, restoreHiddenRest() { return true }
         if let panel, let playback {
             if requestedClose || closing {
-                if manual {
+                if source == .manual {
                     pendingManualPresentation = { [weak self] in
                         self?.showPresentation(shaded: shaded, preferredScreen: preferredScreen, fromHover: false,
-                                               invitation: invitation, blinkReminder: blinkReminder, updatePrompt: updatePrompt, activity: activity, manual: true)
+                                               invitation: invitation, prompt: prompt, updatePrompt: updatePrompt, activity: activity, source: .manual)
                     }
                 }
-                return
+                return false
             }
+            if source == .automatic, invitation,
+               playback.restMode || playback.blinkPrompt || playback.updatePrompt || contextMenuOpen { return false }
             if playback.menuBar, !quickMenuOpen { panel.orderFrontRegardless() }
-            if invitation {
-                if manual && !playback.manuallyStarted { playback.session.cancel() }
-                withAnimation(.easeInOut(duration: 0.25)) { playback.beginActivity(activity, manual: manual) }
+            guard invitation, source == .manual || panel.isVisible else { return false }
+            if source == .manual && playback.source == .automatic { playback.session.cancel() }
+            let started = withAnimation(.easeInOut(duration: 0.25)) {
+                playback.beginActivity(activity, source: source)
             }
-            return
+            return started && panel.isVisible
         }
-        guard let layout = placement(preferredScreen: preferredScreen) else { return }
+        guard let layout = placement(preferredScreen: preferredScreen) else { return false }
+        let blinkReminder = prompt != nil
         let metrics = layout.metrics
         activeMetrics = metrics
         let panel = RestPanel(contentRect: layout.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -674,11 +686,15 @@ struct NotchExperimentView: View {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
-        let playback = NotchPlayback(manual: manual)
+        let playback = NotchPlayback(source: source)
         playback.menuBar = placementProvider() == .menuBar
         playback.showNotchShortcuts = showNotchShortcuts
         playback.idlePrompt = copyDeck.nextIdle()
-        playback.blinkCopy = copyDeck.nextBlink()
+        switch prompt {
+        case .blink: playback.blinkCopy = copyDeck.nextBlink()
+        case .water: playback.blinkCopy = copyDeck.nextWater()
+        case nil: break
+        }
         playback.finishedPrompt = copyDeck.nextFinished()
         playback.gazeWindow = panel
         playback.pointerSample = { [weak self] eyeCenterY in self?.pointerSample(eyeCenterY: eyeCenterY) }
@@ -706,7 +722,7 @@ struct NotchExperimentView: View {
         self.playback = playback
         requestedClose = false
         hold(for: updatePrompt ? 10 : (blinkReminder ? 6 : (fromHover ? 0 : 4.5)))
-        if invitation { playback.beginActivity(activity, manual: manual) }
+        if invitation { playback.beginActivity(activity, source: source) }
         panel.contentView = hostingView(playback: playback, metrics: metrics, shaded: shaded)
         panel.contentView?.layoutSubtreeIfNeeded()
         self.panel = panel
@@ -741,6 +757,11 @@ struct NotchExperimentView: View {
             await NotchAnimationSpec.fadeOut(panel)
             if self?.panel === panel { self?.closePresentation() }
         }
+        if !panel.isVisible && source == .automatic {
+            closePresentation()
+            return false
+        }
+        return panel.isVisible
     }
 
     private func hold(for seconds: TimeInterval) {
@@ -774,16 +795,23 @@ struct NotchExperimentView: View {
                session.activity == .lookingAway || session.activity == .closedEyes || session.activity == .combined || session.activity == .longBreak {
                 HapticFeedback.playRestCompletePulse()
             }
-            onRestComplete?()
+            onRestComplete?(session.activity, playback.source)
         }
         return true
     }
 
     #if DEBUG
     static func verifyBackendPresentation() async {
+        for seconds in [180, 300, 600] {
+            let playback = NotchPlayback()
+            playback.longBreakDurationProvider = { seconds }
+            precondition(playback.beginActivity(.longBreak, source: .automatic) && playback.session.preparedDuration == 60)
+            playback.session.cancel()
+            precondition(playback.beginActivity(.longBreak, source: .manual) && playback.session.preparedDuration == seconds)
+        }
         let presenter = NotchExperiment()
         presenter.placementProvider = { .menuBar }
-        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .longBreak)
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .longBreak, source: .manual)
         guard let firstPanel = presenter.panel else { preconditionFailure("A display is required") }
         precondition(firstPanel.isVisible && presenter.isRestRunning)
         presenter.canPresentAutomatically = { false }
@@ -798,7 +826,7 @@ struct NotchExperimentView: View {
         precondition(!firstPanel.isVisible && presenter.restoreHiddenRest() && firstPanel.isVisible)
 
         presenter.playback?.onLater?()
-        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .closedEyes)
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .closedEyes, source: .manual)
         precondition(presenter.panel === firstPanel && presenter.playback?.session.activity == .longBreak)
         let deadline = ProcessInfo.processInfo.systemUptime + 4
         while presenter.panel === firstPanel && ProcessInfo.processInfo.systemUptime < deadline {
@@ -809,14 +837,16 @@ struct NotchExperimentView: View {
         presenter.suspendPresentation()
         precondition(presenter.panel == nil && !presenter.isRestRunning)
         presenter.canPresentAutomatically = { true }
-        presenter.show(shaded: false, preferredScreen: nil, invitation: true)
-        precondition(presenter.isRestRunning)
+        precondition(presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .longBreak, source: .automatic))
+        precondition(presenter.isRestRunning && presenter.playback?.session.preparedDuration == 60)
+        precondition(!presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .closedEyes, source: .automatic))
+        precondition(!presenter.showWaterReminder(shaded: false, preferredScreen: nil))
         presenter.canPresentAutomatically = { false }
         presenter.suspendAutomaticPresentation()
         precondition(presenter.panel == nil && !presenter.isRestRunning)
 
         presenter.startHovering(shaded: { false }, enabled: { false })
-        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .combined)
+        presenter.show(shaded: false, preferredScreen: nil, invitation: true, activity: .combined, source: .manual)
         precondition(presenter.isRestRunning)
         presenter.stop()
         precondition(presenter.panel == nil && presenter.task == nil && presenter.hoverTimer == nil)

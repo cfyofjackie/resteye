@@ -33,7 +33,9 @@ struct BlinkReminderClock {
 
     func remaining() -> Int { remaining(at: nil) }
     func remaining(now: Date) -> Int { remaining(at: now) }
-    func remaining(at now: Date?) -> Int { max(0, Int(ceil(deadline.secondsLeft(now: now)))) }
+    func remaining(at now: Date?, uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Int {
+        max(0, Int(ceil(deadline.secondsLeft(now: now, uptime: uptime))))
+    }
 
     mutating func reset(minutes: Int) { postpone(seconds: minutes * 60) }
     mutating func reset(minutes: Int, now: Date) { postpone(seconds: minutes * 60, now: now) }

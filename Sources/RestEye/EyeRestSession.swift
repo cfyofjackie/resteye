@@ -1,5 +1,9 @@
 import Foundation
 
+enum RestTriggerSource {
+    case automatic, manual
+}
+
 enum EyeRestActivity: String {
     case lookingAway, closedEyes, combined, longBreak
 }
@@ -28,15 +32,15 @@ struct EyeRestSession {
     private(set) var preparedDuration = 20
     var running: Bool { phase == .preparing || phase == .lookingAway || phase == .closedEyes || phase == .awayFromScreen || phase == .blinking }
 
-    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int = 20) {
+    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int? = nil) {
         prepare(activity: activity, duration: duration, at: nil)
     }
 
-    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date) {
+    mutating func prepare(activity: EyeRestActivity = .lookingAway, duration: Int? = nil, now: Date) {
         prepare(activity: activity, duration: duration, at: now)
     }
 
-    private mutating func prepare(activity: EyeRestActivity, duration: Int, at now: Date?) {
+    private mutating func prepare(activity: EyeRestActivity, duration: Int?, at now: Date?) {
         guard phase == .invitation else { return }
         self.activity = activity
         preparedDuration = Self.duration(for: activity, requested: duration)
@@ -45,15 +49,15 @@ struct EyeRestSession {
         deadline = CountdownDeadline(seconds: 3, now: now)
     }
 
-    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int = 20) {
+    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int? = nil) {
         start(blinking: blinking, activity: activity, duration: duration, at: nil)
     }
 
-    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int = 20, now: Date) {
+    mutating func start(blinking: Bool = false, activity: EyeRestActivity = .lookingAway, duration: Int? = nil, now: Date) {
         start(blinking: blinking, activity: activity, duration: duration, at: now)
     }
 
-    private mutating func start(blinking: Bool, activity: EyeRestActivity, duration: Int, at now: Date?) {
+    private mutating func start(blinking: Bool, activity: EyeRestActivity, duration: Int?, at now: Date?) {
         guard !running || phase == .preparing else { return }
         self.activity = activity
         phase = blinking ? .blinking : Self.firstPhase(for: activity)
@@ -90,12 +94,13 @@ struct EyeRestSession {
         case .lookingAway, .combined: return .lookingAway
         }
     }
-    private static func duration(for activity: EyeRestActivity, requested: Int) -> Int {
+    private static func duration(for activity: EyeRestActivity, requested: Int?) -> Int {
+        let seconds = requested ?? 0
         switch activity {
-        case .closedEyes: return 10
+        case .closedEyes: return [10, 20, 30].contains(seconds) ? seconds : 10
         case .combined: return 20
-        case .longBreak: return [180, 300, 600].contains(requested) ? requested : 300
-        case .lookingAway: return [20, 30, 60].contains(requested) ? requested : 20
+        case .longBreak: return [60, 180, 300, 600].contains(seconds) ? seconds : 300
+        case .lookingAway: return [20, 30, 60].contains(seconds) ? seconds : 20
         }
     }
     mutating func finishEarly() {

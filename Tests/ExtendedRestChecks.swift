@@ -34,7 +34,7 @@ import Foundation
         combo.cancel(); combo.prepare(activity: .combined, now: start)
         precondition(combo.tick(now: start.addingTimeInterval(40)))
 
-        for seconds in [180, 300, 600] {
+        for seconds in [60, 180, 300, 600] {
             var long = EyeRestSession()
             long.prepare(activity: .longBreak, duration: seconds, now: start)
             precondition(!long.tick(now: start.addingTimeInterval(3)))
@@ -46,6 +46,21 @@ import Foundation
             precondition(long.tick(now: start.addingTimeInterval(Double(seconds) + 3)))
             precondition(!long.tick(now: start.addingTimeInterval(Double(seconds) + 4)))
         }
+        for seconds in [10, 20, 30] {
+            var closed = EyeRestSession()
+            closed.prepare(activity: .closedEyes, duration: seconds, now: start)
+            precondition(!closed.tick(now: start.addingTimeInterval(3)))
+            precondition(closed.phase == .closedEyes && closed.remaining == seconds)
+            precondition(!closed.tick(now: start.addingTimeInterval(Double(seconds) + 2.9)))
+            precondition(closed.tick(now: start.addingTimeInterval(Double(seconds) + 3)))
+        }
+        var closed = EyeRestSession()
+        closed.start(activity: .closedEyes, now: start)
+        precondition(closed.remaining == 10)
+        closed.cancel()
+        closed.start(activity: .closedEyes, duration: 60, now: start)
+        precondition(closed.remaining == 10)
+
         var invalid = EyeRestSession()
         invalid.prepare(activity: .longBreak, duration: -10, now: start)
         precondition(!invalid.tick(now: start.addingTimeInterval(3)) && invalid.remaining == 300)
@@ -62,6 +77,6 @@ import Foundation
         precondition(EyeRestChoice.random.resolve(using: { true }) == .closedEyes)
         precondition(EyeRestChoice.random.resolve(using: { false }) == .lookingAway)
         precondition(EyeRestChoice.combined.resolve() == .combined)
-        print("PASS: combined 20+10 timeline, no early/duplicate completion, delayed ticks, 3/5/10 minute breaks, cancellation, random scope")
+        print("PASS: combined 20+10 timeline, no early/duplicate completion, delayed ticks, 60-second stand-up, 3/5/10 minute breaks, 10/20/30 second closed eyes, cancellation, random scope")
     }
 }

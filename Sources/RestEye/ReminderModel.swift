@@ -43,6 +43,7 @@ enum PauseDuration: CaseIterable, Equatable {
     @Published var paused = false
     @Published private(set) var pauseRemaining: Int?
     private var pauseDeadline: CountdownDeadline?
+    private var pauseStarted: CountdownDeadline?
     @Published private(set) var screenPolicy = ScreenAvailabilityPolicy()
     private var screenMonitor: ScreenAvailabilityMonitor?
     var onScreenUnavailable: (() -> Void)?
@@ -50,7 +51,7 @@ enum PauseDuration: CaseIterable, Equatable {
     @Published private(set) var idlePolicy = IdleActivityPolicy(
         isEnabled: UserDefaults.standard.object(forKey: "idleDetectionEnabled") as? Bool ?? true
     )
-    var idleSecondsProvider: () -> TimeInterval = { SystemIdleTime.secondsSinceLastInput() }
+    var idleSecondsProvider: () -> TimeInterval? = { SystemIdleTime.secondsSinceLastInput() }
     var onIdleTransition: ((IdleTransition) -> Void)?
     @Published var idleDetectionEnabled = UserDefaults.standard.object(forKey: "idleDetectionEnabled") as? Bool ?? true {
         didSet {
@@ -72,6 +73,7 @@ enum PauseDuration: CaseIterable, Equatable {
             applyFullscreenTransition(wasSuppressed: wasSuppressed)
         }
     }
+    var fullscreenApplicationProvider = FullscreenDetector.fullscreenApplicationPID
     var onFullscreenSuppression: (() -> Void)?
     @Published var showMenuBarIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true {
         didSet {
@@ -111,7 +113,7 @@ enum PauseDuration: CaseIterable, Equatable {
     }
     @Published var closedEyesRemaining = 1800
     private var closedEyesDeadline: CountdownDeadline
-    var onClosedEyesDue: (() -> Void)?
+    var onClosedEyesDue: (() -> Bool)?
     @Published var blinkEnabled = UserDefaults.standard.object(forKey: "blinkEnabled") as? Bool ?? true {
         didSet { UserDefaults.standard.set(blinkEnabled, forKey: "blinkEnabled"); restartBlink() }
     }
@@ -138,7 +140,9 @@ enum PauseDuration: CaseIterable, Equatable {
     }
     @Published private(set) var continuousActiveSeconds = 0
     @Published var standUpRemaining = 3600
-    var onStandUpDue: (() -> Void)?
+    private var activeSince = CountdownDeadline(seconds: 0)
+    private var standUpRetry: CountdownDeadline?
+    var onStandUpDue: (() -> Bool)?
     var hasEnabledScheduledReminder: Bool {
         restEnabled || closedEyesEnabled || blinkEnabled || waterEnabled || standUpEnabled
     }
@@ -172,7 +176,7 @@ enum PauseDuration: CaseIterable, Equatable {
     @Published var remaining = 0
     private var deadline: CountdownDeadline
     private var timer: Timer?
-    var onDue: (() -> Void)?
+    var onDue: (() -> Bool)?
 
     init(monitorScreen: Bool = true) {
         let saved = UserDefaults.standard.integer(forKey: "interval")
@@ -243,100 +247,69 @@ enum PauseDuration: CaseIterable, Equatable {
 
     private func tick(at now: Date?) {
         screenMonitor?.refresh()
+        if paused, let pauseDeadline {
+            let left = max(0, Int(ceil(pauseDeadline.secondsLeft(now: now))))
+            if left == 0 { resume(at: now) }
+            else { pauseRemaining = left }
+        }
         guard !screenPolicy.unavailable else { return }
         refreshFullscreen()
-        guard !fullscreenPolicy.suppressesAutomaticReminders else { return }
-        guard hasEnabledScheduledReminder else { return }
-        if paused {
-            if let pauseDeadline {
-                let left = max(0, Int(ceil(pauseDeadline.secondsLeft(now: now))))
-                if left == 0 {
-                    resume(at: now)
-                } else {
-                    pauseRemaining = left
-                    return
-                }
-            } else {
-                return
-            }
-        }
+        guard !paused, !fullscreenPolicy.suppressesAutomaticReminders, hasEnabledScheduledReminder else { return }
+
         let idleTransition = idlePolicy.update(idleSeconds: idleSecondsProvider())
         if idleTransition != .unchanged {
             onIdleTransition?(idleTransition)
         }
-        switch idleTransition {
-        case .becameIdle:
-            return
-        case .returnedActive:
-            restartAllReminders(at: now)
-        case .unchanged:
-            if idlePolicy.isIdle { return }
+        if idlePolicy.isIdle { return }
+        if idleTransition == .returnedActive { restartAllReminders(at: now) }
+
+        // Use one snapshot before deciding which reminders are ready or about to collide.
+        let uptime = ProcessInfo.processInfo.systemUptime
+        func secondsLeft(_ timer: CountdownDeadline) -> Int {
+            max(0, Int(ceil(timer.secondsLeft(now: now, uptime: uptime))))
         }
-        continuousActiveSeconds += 1
+        if restEnabled { remaining = secondsLeft(deadline) }
+        if closedEyesEnabled { closedEyesRemaining = secondsLeft(closedEyesDeadline) }
+        if blinkEnabled { blinkRemaining = blinkClock.remaining(at: now, uptime: uptime) }
+        if waterEnabled { waterRemaining = secondsLeft(waterDeadline) }
+        continuousActiveSeconds = max(0, Int(-activeSince.secondsLeft(now: now, uptime: uptime)))
         if standUpEnabled {
-            standUpRemaining = max(0, standUpMinutes * 60 - continuousActiveSeconds)
-            if standUpRemaining == 0 {
-                restartAllReminders(at: now)
-                onStandUpDue?()
-                return // Stand-up break resets all shorter reminders.
-            }
+            standUpRemaining = max(0, standUpMinutes * 60 - continuousActiveSeconds, standUpRetry.map(secondsLeft) ?? 0)
         }
-        if restEnabled {
-            remaining = max(0, Int(ceil(deadline.secondsLeft(now: now))))
-            if remaining == 0 {
-                restart(at: now)
-                if closedEyesEnabled && closedEyesRemaining < 60 {
-                    resetClosedEyesCountdown(seconds: 60, at: now)
-                }
-                restartBlink(at: now)
-                if waterEnabled && waterRemaining < 180 {
-                    resetWaterCountdown(seconds: 180, at: now)
-                }
-                onDue?()
-                return // A look-away reminder takes priority over simultaneous reminders.
-            }
+
+        let retrySeconds = 60
+        var presented = false
+        func shouldRetry(remaining: Int, show: (() -> Bool)?, restart: () -> Void) -> Bool {
+            if presented { return remaining < retrySeconds }
+            guard remaining == 0 else { return false }
+            guard show?() == true else { return true }
+            restart()
+            presented = true
+            return false
         }
-        if closedEyesEnabled {
-            closedEyesRemaining = max(0, Int(ceil(closedEyesDeadline.secondsLeft(now: now))))
-            if closedEyesRemaining == 0 {
-                restartClosedEyes(at: now)
-                if restEnabled && remaining < 60 {
-                    resetRestCountdown(seconds: 60, at: now)
-                }
-                restartBlink(at: now)
-                if waterEnabled && waterRemaining < 180 {
-                    resetWaterCountdown(seconds: 180, at: now)
-                }
-                onClosedEyesDue?()
-                return
-            }
+
+        if standUpEnabled, shouldRetry(remaining: standUpRemaining, show: onStandUpDue, restart: { restartStandUp(at: now) }) {
+            standUpRemaining = retrySeconds
+            standUpRetry = CountdownDeadline(seconds: Double(retrySeconds), now: now)
         }
-        if blinkEnabled {
-            blinkRemaining = blinkClock.remaining(at: now)
-            if blinkRemaining == 0 {
-                if onBlinkDue?() == true {
-                    restartBlink(at: now)
-                    return
-                } else {
-                    blinkRemaining = 30
-                    blinkClock.postpone(seconds: 30, at: now)
-                }
-            }
+        if restEnabled, shouldRetry(remaining: remaining, show: onDue, restart: { restart(at: now) }) {
+            resetRestCountdown(seconds: retrySeconds, at: now)
         }
-        guard waterEnabled else { return }
-        waterRemaining = max(0, Int(ceil(waterDeadline.secondsLeft(now: now))))
-        if waterRemaining == 0 {
-            if onWaterDue?() == true {
-                restartWater(at: now)
-            } else {
-                resetWaterCountdown(seconds: 60, at: now)
-            }
+        if closedEyesEnabled, shouldRetry(remaining: closedEyesRemaining, show: onClosedEyesDue, restart: { restartClosedEyes(at: now) }) {
+            resetClosedEyesCountdown(seconds: retrySeconds, at: now)
+        }
+        if blinkEnabled, shouldRetry(remaining: blinkRemaining, show: onBlinkDue, restart: { restartBlink(at: now) }) {
+            blinkRemaining = retrySeconds
+            blinkClock.postpone(seconds: retrySeconds, at: now)
+        }
+        if waterEnabled, shouldRetry(remaining: waterRemaining, show: onWaterDue, restart: { restartWater(at: now) }) {
+            resetWaterCountdown(seconds: retrySeconds, at: now)
         }
     }
     func refreshFullscreen() {
         // Keep the underlying full-screen state while our quick menu/settings is active.
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        let applicationPID = FullscreenDetector.fullscreenApplicationPID()
+        let applicationPID = fullscreenApplicationProvider()
         guard applicationPID != fullscreenPolicy.applicationPID else { return }
         let wasSuppressed = fullscreenPolicy.suppressesAutomaticReminders
         fullscreenPolicy.update(applicationPID: applicationPID)
@@ -412,19 +385,36 @@ enum PauseDuration: CaseIterable, Equatable {
         waterDeadline = CountdownDeadline(seconds: Double(seconds), now: now)
     }
 
-    func restartStandUp() {
+    func restartStandUp() { restartStandUp(at: nil) }
+
+    private func restartStandUp(at now: Date?) {
+        activeSince = CountdownDeadline(seconds: 0, now: now)
+        standUpRetry = nil
+        if paused { pauseStarted = activeSince }
         continuousActiveSeconds = 0
         standUpRemaining = standUpMinutes * 60
     }
 
     func restartAllReminders() { restartAllReminders(at: nil) }
 
-    private func restartAllReminders(at now: Date?) {
+    func restartAllReminders(at now: Date?) {
         restart(at: now)
         restartClosedEyes(at: now)
         restartBlink(at: now)
         restartWater(at: now)
-        restartStandUp()
+        restartStandUp(at: now)
+    }
+
+    func restCompleted(_ activity: EyeRestActivity, source: RestTriggerSource, at now: Date? = nil) {
+        switch activity {
+        case .lookingAway: restart(at: now)
+        case .closedEyes: restartClosedEyes(at: now)
+        case .combined:
+            restart(at: now)
+            restartClosedEyes(at: now)
+        case .longBreak:
+            if source == .automatic { restartStandUp(at: now) }
+        }
     }
 
     func restart() { restart(at: nil) }
@@ -438,14 +428,13 @@ enum PauseDuration: CaseIterable, Equatable {
         deadline = CountdownDeadline(seconds: Double(seconds), now: now)
     }
     func snooze() {
-        paused = false
-        pauseRemaining = nil
-        pauseDeadline = nil
+        resume()
         restartBlink()
         if restEnabled { resetRestCountdown(seconds: 5 * 60) }
         if closedEyesEnabled { resetClosedEyesCountdown(seconds: 5 * 60) }
     }
     func pause(for duration: PauseDuration, at now: Date? = nil) {
+        if !paused { pauseStarted = CountdownDeadline(seconds: 0, now: now) }
         paused = true
         if let seconds = duration.seconds {
             pauseRemaining = seconds
@@ -463,6 +452,13 @@ enum PauseDuration: CaseIterable, Equatable {
         resetRestCountdown(seconds: remaining, at: now)
         resetClosedEyesCountdown(seconds: closedEyesRemaining, at: now)
         blinkClock.postpone(seconds: blinkRemaining, at: now)
+        resetWaterCountdown(seconds: waterRemaining, at: now)
+        if let pauseStarted {
+            let elapsed = max(0, -pauseStarted.secondsLeft(now: now))
+            activeSince = activeSince.advanced(by: elapsed)
+            standUpRetry = standUpRetry?.advanced(by: elapsed)
+        }
+        pauseStarted = nil
     }
     func togglePause() {
         if paused {

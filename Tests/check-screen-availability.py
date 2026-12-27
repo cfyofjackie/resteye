@@ -1,15 +1,35 @@
-"""Run macOS availability checks against the current ReminderModel source."""
+"""Run the standalone macOS checks against the production Swift sources."""
 from pathlib import Path
 import subprocess
+import tempfile
 
 root = Path(__file__).resolve().parents[1]
-output = root / ".build/verification"
-output.mkdir(parents=True, exist_ok=True)
-sources = ["ReminderModel.swift", "MascotChoice.swift", "ScreenAvailability.swift", "ScreenAvailabilityMonitor.swift", "BlinkReminderClock.swift",
-           "EyeRestSession.swift", "FullscreenReminderPolicy.swift", "FullscreenDetector.swift",
-           "IdleActivityPolicy.swift", "ReminderPlacement.swift"]
-binary = output / "screen-availability-checks"
-subprocess.run(["swiftc", "-parse-as-library",
-                *[str(root / "Sources/RestEye" / name) for name in sources],
-                str(root / "Tests/ScreenAvailabilityChecks.swift"), "-o", str(binary)], check=True)
-subprocess.run([str(binary)], check=True)
+session = ["EyeRestSession.swift", "BlinkReminderClock.swift"]
+model = session + [
+    "ReminderModel.swift", "MascotChoice.swift", "ScreenAvailability.swift",
+    "ScreenAvailabilityMonitor.swift", "FullscreenReminderPolicy.swift",
+    "FullscreenDetector.swift", "IdleActivityPolicy.swift", "ReminderPlacement.swift",
+]
+suites = {
+    "ScreenAvailabilityChecks": model,
+    "PauseAndUpdateChecks": model + ["AppUpdater.swift"],
+    "ReminderSchedulingChecks": model,
+    "ExtendedRestChecks": session,
+    "IdleActivityChecks": ["IdleActivityPolicy.swift"],
+    "OnboardingPresentationChecks": ["OnboardingPresentationPolicy.swift"],
+    "MascotMotionChecks": ["MascotMotion.swift"],
+    "NotchGazeMotionChecks": ["NotchGazeMotion.swift"],
+}
+
+with tempfile.TemporaryDirectory(prefix="rest-eye-checks-") as directory:
+    output = Path(directory)
+    for name, sources in suites.items():
+        binary = output / name
+        subprocess.run(
+            ["swiftc", "-parse-as-library", "-warnings-as-errors",
+             "-module-cache-path", str(output / "module-cache"),
+             *[str(root / "Sources/RestEye" / source) for source in sources],
+             str(root / "Tests" / f"{name}.swift"), "-o", str(binary)],
+            check=True,
+        )
+        subprocess.run([str(binary)], check=True)

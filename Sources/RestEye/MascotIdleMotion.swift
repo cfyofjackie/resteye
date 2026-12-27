@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Lightweight one-shot idle actions inspired by Disney's 12 principles of animation:
 /// - `blink`: Timing & Secondary Action
+/// - `smile`: Appeal & Expressive Hold (happy closed crescent eyes)
 /// - `wiggle`: Slow In/Out & Arcs (bottom-anchored damped sway)
 /// - `hop`: Anticipation, Squash & Stretch
 /// - `tilt`: Follow Through & Appeal
 enum MascotIdleAction: CaseIterable {
     case blink
+    case smile
     case wiggle
     case hop
     case tilt
@@ -46,9 +48,7 @@ struct AnimatedMascotThumbnail: View {
     @State private var animTask: Task<Void, Never>?
     @State private var idleLoopTask: Task<Void, Never>?
 
-    private var baseEyeOpen: CGFloat {
-        (kind == .bichon || kind.isDogPack || kind == .golden) ? 1 : 0
-    }
+    private var baseEyeOpen: CGFloat { 1 }
 
     private var currentEyeOpen: CGFloat {
         blinking ? 0 : baseEyeOpen
@@ -75,8 +75,9 @@ struct AnimatedMascotThumbnail: View {
         }
         .onChange(of: hovering) { isHovering in
             guard isHovering else { return }
+            resetPose()
             play(MascotIdleAction.random(excluding: lastAction), after: 0)
-            startIdleLoop(initialExtraDelay: 0.35)
+            startIdleLoop(initialExtraDelay: 0.5)
         }
         .onChange(of: hopTrigger) { _ in
             play(.hop, after: 0)
@@ -125,6 +126,8 @@ struct AnimatedMascotThumbnail: View {
             switch action {
             case .blink:
                 await performBlink()
+            case .smile:
+                await performSmile()
             case .wiggle:
                 await performWiggle()
             case .hop:
@@ -150,6 +153,23 @@ struct AnimatedMascotThumbnail: View {
         guard await sleep(ms: 140) else { blinking = false; return }
         withAnimation(.easeOut(duration: 0.11)) { blinking = false }
         _ = await sleep(ms: 120)
+    }
+
+    private func performSmile() async {
+        // Happy squinting smile held long enough to feel warm and expressive.
+        withAnimation(.easeOut(duration: 0.14)) {
+            blinking = true
+            scaleX = 1.04
+            scaleY = 0.96
+            offsetY = -0.5
+        }
+        guard await sleep(ms: 560) else { resetPose(); return }
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.74)) {
+            blinking = false
+            scaleX = 1
+            scaleY = 1
+            offsetY = 0
+        }
     }
 
     private func performWiggle() async {
@@ -214,5 +234,126 @@ struct AnimatedMascotThumbnail: View {
         scaleX = 1
         scaleY = 1
         blinking = false
+    }
+}
+
+/// Single shared mascot card used by BOTH Onboarding and Settings so their
+/// appearance, hover lift, subtle shadow, and animations stay identical.
+struct MascotGridCard: View {
+    let kind: MascotKind
+    let selected: Bool
+    let dogInk: DogInk
+    let shaded: Bool
+    let isGlass: Bool
+    var introDelay: TimeInterval = 0
+    var playIntroAction: Bool = true
+    var ambientStartDelay: TimeInterval = 0
+    var hovering: Bool
+    var cresting: Bool = false
+    var hopTrigger: Int = 0
+    var wiggleTrigger: Int = 0
+    var action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                AnimatedMascotThumbnail(
+                    kind: kind,
+                    dogInk: dogInk,
+                    shaded: shaded,
+                    size: CGSize(width: 42, height: 34),
+                    introDelay: introDelay,
+                    playIntroAction: playIntroAction,
+                    ambientStartDelay: ambientStartDelay,
+                    hovering: hovering,
+                    hopTrigger: hopTrigger,
+                    wiggleTrigger: wiggleTrigger
+                )
+                Text(kind.title)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(cellFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(cellStroke, lineWidth: selected ? 1.35 : (cresting ? 1.2 : 0.75))
+            )
+            .shadow(
+                color: .black.opacity(shadowOpacity),
+                radius: hovering && !cresting ? 5 : (cresting ? 6 : 0),
+                y: hovering && !cresting ? 2 : (cresting ? 3 : 0)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(cresting ? 1.09 : (hovering ? 1.04 : 1))
+        .offset(y: cresting ? -10 : (hovering ? -2 : 0))
+        .zIndex(cresting ? 2 : (hovering ? 1.5 : (selected ? 1 : 0)))
+        .animation(.spring(response: 0.22, dampingFraction: 0.70), value: hovering)
+    }
+
+    private var shadowOpacity: Double {
+        if cresting { return colorScheme == .dark ? 0.26 : 0.10 }
+        if hovering { return colorScheme == .dark ? 0.22 : 0.075 }
+        return 0
+    }
+
+    private var cellFill: Color {
+        if isGlass {
+            if cresting {
+                return colorScheme == .dark ? Color.white.opacity(0.24) : Color.white.opacity(0.86)
+            }
+            if selected {
+                return colorScheme == .dark ? Color.white.opacity(0.20) : Color.white.opacity(0.76)
+            }
+            if hovering {
+                return colorScheme == .dark ? Color.white.opacity(0.13) : Color.white.opacity(0.58)
+            }
+            return colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.38)
+        }
+        if cresting {
+            return colorScheme == .dark ? Color.white.opacity(0.20) : Color.white
+        }
+        if selected {
+            return colorScheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08)
+        }
+        if hovering {
+            return colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.045)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.03) : Color.white
+    }
+
+    private var cellStroke: Color {
+        if isGlass {
+            if cresting {
+                return colorScheme == .dark ? Color.white.opacity(0.55) : Color.white.opacity(0.95)
+            }
+            if selected {
+                return colorScheme == .dark ? Color.white.opacity(0.62) : Color.black.opacity(0.30)
+            }
+            if hovering {
+                return colorScheme == .dark ? Color.white.opacity(0.28) : Color.white.opacity(0.78)
+            }
+            return colorScheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.55)
+        }
+        if cresting {
+            return colorScheme == .dark ? Color.white.opacity(0.42) : Color.black.opacity(0.22)
+        }
+        if selected {
+            return colorScheme == .dark ? Color.white.opacity(0.52) : Color.black.opacity(0.40)
+        }
+        if hovering {
+            return colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.07)
     }
 }

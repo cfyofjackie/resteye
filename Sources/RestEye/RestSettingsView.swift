@@ -33,7 +33,7 @@ enum PickerInteractionStyle: String, CaseIterable, Identifiable {
 
     init() {
         let savedTheme = UserDefaults.standard.string(forKey: "settingsSurfaceTheme") ?? ""
-        theme = SettingsSurfaceTheme(rawValue: savedTheme) ?? .monochrome
+        theme = SettingsSurfaceTheme(rawValue: savedTheme) ?? .liquidGlass
         let savedPicker = UserDefaults.standard.string(forKey: "settingsPickerInteractionStyle") ?? ""
         pickerStyle = PickerInteractionStyle(rawValue: savedPicker) ?? .rulerWheel
     }
@@ -755,7 +755,6 @@ struct RestSettingsView: View {
 }
 
 private struct MascotGridCell: View {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
     @State private var hopTrigger = 0
 
@@ -768,62 +767,20 @@ private struct MascotGridCell: View {
     let action: () -> Void
 
     var body: some View {
-        Button {
+        MascotGridCard(
+            kind: kind,
+            selected: selected,
+            dogInk: dogInk,
+            shaded: shaded,
+            isGlass: isGlass,
+            introDelay: introDelay,
+            hovering: hovering,
+            hopTrigger: hopTrigger
+        ) {
             hopTrigger += 1
             action()
-        } label: {
-            VStack(spacing: 4) {
-                AnimatedMascotThumbnail(
-                    kind: kind,
-                    dogInk: dogInk,
-                    shaded: shaded,
-                    size: CGSize(width: 38, height: 32),
-                    introDelay: introDelay,
-                    hovering: hovering,
-                    hopTrigger: hopTrigger
-                )
-                Text(kind.title)
-                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? .primary : .secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(cellFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(cellStroke, lineWidth: selected ? 1.25 : 0.75)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
         .onHover { hovering = $0 }
-    }
-
-    private var cellFill: Color {
-        if selected {
-            if isGlass {
-                return colorScheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.82)
-            }
-            return colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
-        }
-        if hovering {
-            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.045)
-        }
-        return colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02)
-    }
-
-    private var cellStroke: Color {
-        if selected {
-            return colorScheme == .dark ? Color.white.opacity(0.50) : Color.black.opacity(0.38)
-        }
-        return hovering
-            ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10))
-            : .clear
     }
 }
 
