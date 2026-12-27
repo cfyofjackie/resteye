@@ -546,13 +546,16 @@ struct RestSettingsView: View {
     private var mascotGalleryGrid: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
         return LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(visibleMascots) { kind in
+            ForEach(Array(visibleMascots.enumerated()), id: \.element.id) { index, kind in
+                let row = index / 4
+                let col = index % 4
                 MascotGridCell(
                     kind: kind,
                     selected: model.mascot == kind,
                     dogInk: model.dogInk,
                     shaded: model.shaded,
-                    isGlass: isGlass
+                    isGlass: isGlass,
+                    introDelay: 0.06 + Double(row + col) * 0.065
                 ) {
                     if model.mascot != kind {
                         withAnimation(.easeOut(duration: 0.16)) {
@@ -754,24 +757,31 @@ struct RestSettingsView: View {
 private struct MascotGridCell: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
+    @State private var hopTrigger = 0
 
     let kind: MascotKind
     let selected: Bool
     let dogInk: DogInk
     let shaded: Bool
     let isGlass: Bool
+    var introDelay: TimeInterval = 0
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            hopTrigger += 1
+            action()
+        } label: {
             VStack(spacing: 4) {
-                ChosenMascot(
+                AnimatedMascotThumbnail(
                     kind: kind,
-                    ink: dogInk,
+                    dogInk: dogInk,
                     shaded: shaded,
-                    eyeOpen: (kind == .bichon || kind.isDogPack || kind == .golden) ? 1 : 0
+                    size: CGSize(width: 38, height: 32),
+                    introDelay: introDelay,
+                    hovering: hovering,
+                    hopTrigger: hopTrigger
                 )
-                .frame(width: 38, height: 32)
                 Text(kind.title)
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)

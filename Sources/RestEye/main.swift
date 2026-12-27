@@ -314,6 +314,7 @@ private struct MenuRowButtonStyle: ButtonStyle {
     private let popoverClicks = OutsideClickMonitors()
     let notchExperiment = NotchExperiment()
     private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
     private var activeStatusMenu: NSMenu?
     private var modelObservers = Set<AnyCancellable>()
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -463,6 +464,10 @@ private struct MenuRowButtonStyle: ButtonStyle {
             if CommandLine.arguments.contains("--trace-fullscreen") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.openSettings() }
             } else { openSettings() }
+        }
+        if CommandLine.arguments.contains("--show-onboarding") ||
+            (!UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") && !CommandLine.arguments.contains("--settings")) {
+            openOnboarding()
         }
         if CommandLine.arguments.contains("--preview-blink") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.previewBlinkReminder() }
@@ -773,6 +778,35 @@ private struct MenuRowButtonStyle: ButtonStyle {
     private func previewBlinkReminder() {
         notchExperiment.previewBlinkReminder(shaded: model.shaded, preferredScreen: statusItem.button?.window?.screen)
     }
+    func openOnboarding() {
+        popover.performClose(nil)
+        if onboardingWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 496, height: 616),
+                styleMask: [.titled, .closable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = ""
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.isReleasedWhenClosed = false
+            window.center()
+            window.contentView = NSHostingView(rootView: OnboardingView(model: model) { [weak self] in
+                guard let self else { return }
+                UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+                self.onboardingWindow?.orderOut(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+                    self?.showNotchPeek()
+                }
+            })
+            onboardingWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        onboardingWindow?.makeKeyAndOrderFront(nil)
+    }
+
     func openSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
