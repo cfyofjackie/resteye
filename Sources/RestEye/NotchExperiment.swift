@@ -194,9 +194,12 @@ struct EyeRestContent: View {
     private var preparationCaption: String {
         switch playback.session.activity {
         case .lookingAway: return ""
-        case .closedEyes: return "准备闭眼小憩 · 10 秒"
+        case .closedEyes: return "准备闭眼小憩 · \(playback.session.preparedDuration) 秒"
         case .combined: return "望远 20 秒 → 闭眼 10 秒"
-        case .longBreak: return "准备离屏休息 · \(playback.session.preparedDuration / 60) 分钟"
+        case .longBreak:
+            return playback.session.preparedDuration < 180
+                ? "准备站起来转转 · \(playback.session.preparedDuration) 秒"
+                : "准备离屏休息 · \(playback.session.preparedDuration / 60) 分钟"
         }
     }
     var body: some View {
