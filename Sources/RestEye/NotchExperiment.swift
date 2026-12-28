@@ -517,7 +517,10 @@ struct NotchExperimentView: View {
             return
         }
         outsideClicks.start(
-            onOutside: { [weak self] in self?.dismissMenuBar() },
+            onOutside: { [weak self] in
+                guard let self, !self.isRestRunning else { return }
+                self.dismissMenuBar()
+            },
             keepLocalEvent: { [weak self] event in
                 guard let self, let panel = self.panel, panel.isVisible else { return true }
                 if event.window?.level == .popUpMenu { return true }
@@ -525,6 +528,7 @@ struct NotchExperimentView: View {
                     if event.keyCode == 53 { self.dismissMenuBar(); return false }
                     return true
                 }
+                if self.isRestRunning { return true }
                 if event.window === panel { return true }
                 if self.menuBarAnchor()?.0.contains(NSEvent.mouseLocation) == true { return true }
                 self.dismissMenuBar()
