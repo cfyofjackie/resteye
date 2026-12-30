@@ -600,6 +600,15 @@ struct RestSettingsView: View {
                 )
                 .disabled(!model.showMenuBarIcon)
             }
+
+            SettingsCardDivider(isGlass: isGlass)
+
+            SettingsRow(
+                "外接无刘海屏自动切换",
+                subtitle: "活跃屏幕没有刘海时自动以悬浮卡显示；图标隐藏或被挤掉时自动在顶部居中展开。"
+            ) {
+                SettingsToggle(isOn: $model.autoSwitchOnExternalDisplay, isGlass: isGlass)
+            }
         }
 
         SettingsCardSection("悬停与快捷操作", isGlass: isGlass) {

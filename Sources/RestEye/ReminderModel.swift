@@ -93,6 +93,11 @@ enum PauseDuration: CaseIterable, Equatable {
             UserDefaults.standard.set(placement.rawValue, forKey: "reminderPlacement")
         }
     }
+    @Published var autoSwitchOnExternalDisplay = UserDefaults.standard.object(forKey: "autoSwitchOnExternalDisplay") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoSwitchOnExternalDisplay, forKey: "autoSwitchOnExternalDisplay")
+        }
+    }
     @Published var restEnabled = UserDefaults.standard.object(forKey: "restEnabled") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(restEnabled, forKey: "restEnabled")

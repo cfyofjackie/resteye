@@ -104,6 +104,20 @@ import AppKit
         center.post(name: NSWorkspace.sessionDidResignActiveNotification, object: NSWorkspace.shared)
         precondition(observed.sessionInactive)
         withExtendedLifetime(monitor) {}
-        print("PASS: missing lock flag, overlap, duplicate events, locked wake, frozen timers, fresh intervals, manual pause, session cancellation, workspace observers, fullscreen app switch")
+
+        // External display auto-switch and crowded/hidden menu bar icon fallback.
+        precondition(ReminderPlacement.effective(preferred: .notch, autoSwitchOnExternalDisplay: true, activeScreenHasNotch: false) == .menuBar)
+        precondition(ReminderPlacement.effective(preferred: .notch, autoSwitchOnExternalDisplay: false, activeScreenHasNotch: false) == .notch)
+        precondition(ReminderPlacement.effective(preferred: .notch, autoSwitchOnExternalDisplay: true, activeScreenHasNotch: true) == .notch)
+        precondition(ReminderPlacement.effective(preferred: .menuBar, autoSwitchOnExternalDisplay: false, activeScreenHasNotch: true) == .menuBar)
+        let screenFrame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let visible = CGRect(x: 0, y: 0, width: 1920, height: 1055)
+        precondition(MenuBarPlacement.isAnchorVisible(CGRect(x: 1800, y: 1055, width: 24, height: 24), on: screenFrame))
+        precondition(!MenuBarPlacement.isAnchorVisible(CGRect(x: -50, y: 1055, width: 24, height: 24), on: screenFrame))
+        precondition(!MenuBarPlacement.isAnchorVisible(.zero, on: screenFrame))
+        let topCenter = MenuBarPlacement.topCenterFrame(visible: visible, size: CGSize(width: 288, height: 214))
+        precondition(abs(topCenter.midX - visible.midX) < 0.5 && topCenter.maxY <= visible.maxY)
+
+        print("PASS: missing lock flag, overlap, duplicate events, locked wake, frozen timers, fresh intervals, manual pause, session cancellation, workspace observers, fullscreen app switch, external display fallback")
     }
 }

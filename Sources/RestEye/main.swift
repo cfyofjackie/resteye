@@ -431,7 +431,18 @@ private struct MenuRowButtonStyle: ButtonStyle {
         notchExperiment.closedEyesDuration = { [weak self] in self?.model.closedEyesDuration ?? 10 }
         notchExperiment.hapticEnabled = { [weak self] in self?.model.hapticOnRestComplete ?? true }
         notchExperiment.restActivity = { [weak self] in self?.model.restActivity.resolve() ?? .lookingAway }
-        notchExperiment.placementProvider = { [weak self] in self?.model.placement ?? .notch }
+        notchExperiment.placementProvider = { [weak self] in
+            guard let self else { return .notch }
+            let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+                ?? self.statusItem.button?.window?.screen
+                ?? NSScreen.main
+            let hasNotch = (activeScreen?.safeAreaInsets.top ?? 0) > 0
+            return ReminderPlacement.effective(
+                preferred: self.model.placement,
+                autoSwitchOnExternalDisplay: self.model.autoSwitchOnExternalDisplay,
+                activeScreenHasNotch: hasNotch
+            )
+        }
         notchExperiment.mascotProvider = { [weak self] in (self?.model.mascot ?? .cat, self?.model.dogInk ?? .monochrome) }
         notchExperiment.menuBarAnchor = { [weak self] in
             guard let self, self.statusItem.isVisible, let button = self.statusItem.button, let window = button.window else { return nil }

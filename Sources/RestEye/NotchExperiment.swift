@@ -423,9 +423,14 @@ struct NotchExperimentView: View {
         let metrics = NotchMetrics(width: floating ? 160 : max(1, width), height: floating ? 0 : max(1, screen.safeAreaInsets.top > 0 ? screen.safeAreaInsets.top : 26))
         let size = metrics.canvasSize
         if floating {
-            let visible = screen.visibleFrame
-            let button = anchor?.0 ?? CGRect(x: visible.maxX - 60, y: visible.maxY, width: 24, height: 24)
-            return (metrics, MenuBarPlacement.frame(anchor: button, visible: visible, size: size))
+            let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? screen
+            if let anchor,
+               let anchorScreen = anchor.1,
+               anchorScreen === activeScreen,
+               MenuBarPlacement.isAnchorVisible(anchor.0, on: anchorScreen.frame) {
+                return (metrics, MenuBarPlacement.frame(anchor: anchor.0, visible: anchorScreen.visibleFrame, size: size))
+            }
+            return (metrics, MenuBarPlacement.topCenterFrame(visible: activeScreen.visibleFrame, size: size))
         }
         return (metrics, CGRect(x: center - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height))
     }
@@ -550,6 +555,12 @@ struct NotchExperimentView: View {
             configureOutsideClicks(menuBar: menuBar)
             if menuBar && quickMenuOpen { panel.orderOut(nil) }
             else if !menuBar { restoreHiddenRest() }
+        } else if let panel, let playback, !closing, !requestedClose, playback.menuBar, menuBar,
+                  let pointerScreen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }),
+                  panel.screen !== pointerScreen,
+                  let layout = placement(preferredScreen: pointerScreen) {
+            activeMetrics = layout.metrics
+            panel.setFrame(layout.frame, display: true)
         }
         let now = ProcessInfo.processInfo.systemUptime
         guard let screen = (menuBar ? menuBarAnchor()?.1 : NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })) ?? panel?.screen else {
